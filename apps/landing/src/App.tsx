@@ -14,8 +14,11 @@ import { IntellectualPropertyPage } from "./pages/IntellectualPropertyPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { TrustCenterPage } from "./pages/TrustCenterPage";
-import { ParticleBackground } from "./components/ParticleBackground";
 import { SiteNavToolbar } from "./components/SiteNavToolbar";
+import { SkipLink } from "./components/SkipLink";
+import { useScrollEffects } from "./lib/parallax";
+import { HowItWorksSection } from "./sections/HowItWorksSection";
+import { DuneDivider, VelocityMarquee } from "./components/ScrollDecor";
 
 function matchesPath(pathname: string, routeName: string): boolean {
   const route = `${import.meta.env.BASE_URL}${routeName}`;
@@ -23,6 +26,7 @@ function matchesPath(pathname: string, routeName: string): boolean {
 }
 
 export default function App() {
+  useScrollEffects();
   const pathname = window.location.pathname;
   const isPrivacyPage = matchesPath(pathname, "privacidade");
   const isIpPage = matchesPath(pathname, "propriedade-intelectual");
@@ -35,7 +39,7 @@ export default function App() {
 
   const content = isPrivacyPage ? (
     <>
-      <ParticleBackground />
+      <SkipLink />
       <SiteNavToolbar />
       <div className="qts-page-content">
         <PrivacyPolicyPage />
@@ -44,7 +48,7 @@ export default function App() {
     </>
   ) : isTermsPage ? (
     <>
-      <ParticleBackground />
+      <SkipLink />
       <SiteNavToolbar />
       <div className="qts-page-content">
         <TermsPage />
@@ -53,7 +57,7 @@ export default function App() {
     </>
   ) : isIpPage ? (
     <>
-      <ParticleBackground />
+      <SkipLink />
       <SiteNavToolbar />
       <div className="qts-page-content">
         <IntellectualPropertyPage />
@@ -62,7 +66,7 @@ export default function App() {
     </>
   ) : isPermissionsPage || isSecurityPage ? (
     <>
-      <ParticleBackground />
+      <SkipLink />
       <SiteNavToolbar />
       <div className="qts-page-content">
         <TrustCenterPage focus={isSecurityPage ? "security" : "permissions"} />
@@ -71,7 +75,7 @@ export default function App() {
     </>
   ) : isResetPasswordPage ? (
     <>
-      <ParticleBackground />
+      <SkipLink />
       <div className="qts-page-content">
         <ResetPasswordPage />
         <Footer />
@@ -79,7 +83,7 @@ export default function App() {
     </>
   ) : !isHomePage ? (
     <>
-      <ParticleBackground />
+      <SkipLink />
       <div className="qts-page-content">
         <NotFoundPage />
         <Footer />
@@ -87,15 +91,25 @@ export default function App() {
     </>
   ) : (
     <>
-      <ParticleBackground />
+      <SkipLink />
       <SiteNavToolbar />
+      {/* Page tone layer: the scroll engine fades the ice tone in as its sections cover the viewport
+          centre, so the background flows between sections instead of hard bands. */}
+      <div className="qts-backdrop" aria-hidden="true">
+        <span data-tone-layer="ice" />
+      </div>
       <div className="qts-page-content">
-        <main>
+        <main id="conteudo" tabIndex={-1}>
           <HeroSection />
+          <DuneDivider />
+          <HowItWorksSection />
           <AboutSection />
           <SemiAutoSection />
           <FeaturesSection />
           <TutorialVideosSection />
+          <DuneDivider tone="navy" />
+          <VelocityMarquee />
+          <DuneDivider tone="navy" flip />
           <PricingSection />
           <CommunityCampaignSection />
           <SupportSection />

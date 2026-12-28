@@ -120,7 +120,7 @@ function updateBadge(access) {
   const pastDue = access?.billing?.status === "past_due" || access?.billing?.status === "unpaid";
   chrome.action.setBadgeText({ text: pastDue ? "!" : "" });
   if (pastDue) chrome.action.setBadgeBackgroundColor({ color: "#c70e0e" });
-  chrome.action.setTitle({ title: pastDue ? "QA Toolbar Sandbox - pagamento pendente, acesso pago bloqueado" : "QA Toolbar Sandbox - abrir configurações" });
+  chrome.action.setTitle({ title: pastDue ? "QA Toolbar Sandbox - pagamento pendente, acesso pago bloqueado" : "QA Toolbar Sandbox - salvar este site" });
 }
 
 function sanitizeBilling(value) {

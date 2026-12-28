@@ -15,7 +15,7 @@ const COLLECTION_KEYS = [
   "operatingSystems", "browsers", "devices", "accountTypes", "paymentMethodTypes",
 ];
 
-// Fixed ids for the Cliente=Toolbar/Projeto=Sandbox/Produto=STAGE demo entities the onboarding
+// Fixed ids for the Cliente=Toolbar/Projeto=Sandbox/Produto=Sandbox demo entities the onboarding
 // flow seeds (see background.js `seedDemoWorkspaceAndOpenTour`) so the tour/tutorial always has
 // somewhere real to point at without depending on a third-party site. Exported so background.js
 // can seed the exact same ids this file locks below.
@@ -551,14 +551,14 @@ export function normalizeWorkspace(rawWorkspace) {
     name: text(item?.name ?? item?.label, 120) || `Produto ${index + 1}`, ...entityAppearance(item),
   })).filter((item) => projects.some((project) => project.id === item.projectId));
   // Once the onboarding tour has seeded the demo workspace (preferences.demoWorkspaceSeeded),
-  // Cliente=Toolbar/Projeto=Sandbox/Produto=STAGE must survive forever -- neither a manual delete
+  // Cliente=Toolbar/Projeto=Sandbox/Produto=Sandbox must survive forever -- neither a manual delete
   // (blocked in options.js's UI itself, but re-asserted here as the real source of truth) nor an
   // imported config file that omits or edits them can make them disappear, since every write path
   // ends up back through this function.
   if (source.preferences?.demoWorkspaceSeeded === true) {
     ensureLockedEntity(clients, DEMO_CLIENT_ID, { name: "Toolbar" });
     ensureLockedEntity(projects, DEMO_PROJECT_ID, { name: "Sandbox", clientId: DEMO_CLIENT_ID });
-    ensureLockedEntity(products, DEMO_PRODUCT_ID, { name: "STAGE", projectId: DEMO_PROJECT_ID });
+    ensureLockedEntity(products, DEMO_PRODUCT_ID, { name: "Sandbox", projectId: DEMO_PROJECT_ID });
   }
   // Reusable tiers only (name + color) - no product/project/client reference. Which
   // product(s)/country(ies) an environment is actually deployed to lives entirely in
@@ -571,7 +571,7 @@ export function normalizeWorkspace(rawWorkspace) {
     active: item?.active !== false,
   }));
   // Locking just Cliente/Projeto/Produto wasn't enough in practice -- a founder import that
-  // dropped the QA environment or the URL binding left the locked Produto=STAGE pointing at
+  // dropped the demo environment or the URL binding left the locked Produto=Sandbox pointing at
   // nothing, so the toolbar silently never mounted on the demo site at all. The environment and
   // the binding have to survive with exactly the same guarantee, or the lock above is pointless.
   if (source.preferences?.demoWorkspaceSeeded === true) {
@@ -580,6 +580,14 @@ export function normalizeWorkspace(rawWorkspace) {
   const urlBindings = normalizeUrlBindings(source, products, environments);
   if (source.preferences?.demoWorkspaceSeeded === true) {
     ensureLockedEntity(urlBindings, DEMO_URL_BINDING_ID, { patterns: [DEMO_SITE_URL_PATTERN, LEGACY_DEMO_SITE_URL_PATTERN], productId: DEMO_PRODUCT_ID, environmentIds: [DEMO_ENVIRONMENT_ID], primaryUrl: "" });
+    // Demo renamed 2026-12-28 (product "STAGE" + environment "QA" taught that a product is an
+    // environment): product "Sandbox", environment "STAGE". A workspace seeded earlier keeps "QA"
+    // while one of its own URLs uses the demo environment or it already has its own "STAGE", so
+    // nothing the user saved changes meaning and no two environments share a name.
+    const demoEnvironment = environments.find((item) => item.id === DEMO_ENVIRONMENT_ID);
+    const keepLegacyName = urlBindings.some((binding) => binding.id !== DEMO_URL_BINDING_ID && binding.environmentIds.includes(DEMO_ENVIRONMENT_ID))
+      || environments.some((item) => item !== demoEnvironment && item.name.trim().toUpperCase() === "STAGE");
+    demoEnvironment.name = keepLegacyName ? "QA" : "STAGE";
   }
 
   const copyCollection = (key) => (Array.isArray(source[key]) ? source[key] : []).map((item, index) => ({

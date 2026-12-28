@@ -5,6 +5,7 @@ import { serve } from "../_shared/handler.ts";
 import { ApiError, jsonResponse, readJson, requirePost } from "../_shared/http.ts";
 import { voucherRpcErrorCode } from "../_shared/vouchers.ts";
 import { Stripe, stripeClient } from "../_shared/stripe.ts";
+import { parseCheckoutCurrency, resolveCheckoutCurrency } from "../_shared/currency.ts";
 
 interface CheckoutInput {
   planKey: string;
@@ -12,6 +13,8 @@ interface CheckoutInput {
   requestId: string;
   referralCode?: string;
   voucherCode?: string;
+  // Optional: older clients (published extension, cached LP) never send it and get the base currency.
+  currency?: string;
 }
 
 function parseInput(value: unknown): CheckoutInput {
@@ -22,13 +25,14 @@ function parseInput(value: unknown): CheckoutInput {
   const requestId = String(input.requestId ?? "");
   const referralCode = input.referralCode ? String(input.referralCode).trim().toUpperCase() : undefined;
   const voucherCode = input.voucherCode ? String(input.voucherCode).trim().toUpperCase() : undefined;
-  if (!/^[a-z][a-z0-9-]{1,40}$/.test(planKey) || !["monthly", "yearly"].includes(billingCycle)
+  const currency = parseCheckoutCurrency(input.currency);
+  if (currency === null || !/^[a-z][a-z0-9-]{1,40}$/.test(planKey) || !["monthly", "yearly"].includes(billingCycle)
     || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)
     || (referralCode && !/^QTS-[A-F0-9]{8}$/.test(referralCode))
     || (voucherCode && !/^[A-Z0-9-]{6,64}$/.test(voucherCode))) {
     throw new ApiError(400, "invalid_request");
   }
-  return { planKey, billingCycle: billingCycle as CheckoutInput["billingCycle"], requestId, referralCode, voucherCode };
+  return { planKey, billingCycle: billingCycle as CheckoutInput["billingCycle"], requestId, referralCode, voucherCode, currency };
 }
 
 serve(async (request) => {
@@ -99,6 +103,7 @@ serve(async (request) => {
   // could hold the slots of a limited campaign hostage (security audit 2026-10-22).
   const releaseVoucher = async () => {
     if (voucherDiscount) await admin.rpc("release_voucher_reservation", { request_id_input: input.requestId });
+    if (rewardDiscount) await admin.rpc("release_reward_discount", { request_id_input: input.requestId });
   };
   if (plan.key === "smoke-test") {
     await releaseVoucher();
@@ -120,9 +125,21 @@ serve(async (request) => {
   }
 
   const { data: price, error: priceError } = await admin.from("stripe_prices")
-    .select("provider_price_id").eq("plan_id", plan.id).eq("billing_cycle", input.billingCycle)
+    .select("provider_price_id,currency,currency_amounts").eq("plan_id", plan.id).eq("billing_cycle", input.billingCycle)
     .eq("is_active", true).maybeSingle();
-  if (priceError || !price) throw new ApiError(409, "price_not_configured");
+  if (priceError || !price) {
+    await releaseVoucher();
+    throw new ApiError(409, "price_not_configured");
+  }
+  // A fixed-amount coupon (amount_off) only applies to sessions in its own currency; a percent one
+  // works in any currency. Reject up front instead of letting Stripe fail the session.
+  const resolvedCurrency = resolveCheckoutCurrency(input.currency, price,
+    voucherDiscount && !voucherDiscount.percentOff ? voucherDiscount.discountCurrency ?? "brl" : null);
+  if (!resolvedCurrency.ok) {
+    await releaseVoucher();
+    throw new ApiError(409, resolvedCurrency.code);
+  }
+  const chargeCurrency = resolvedCurrency.currency;
 
   if (!voucherDiscount && !input.voucherCode) {
     const reserved = await admin.rpc("reserve_best_reward_discount", {
@@ -141,21 +158,26 @@ serve(async (request) => {
   // (or from any account-level key rotation) silently 404s here - test/live data is fully
   // isolated in Stripe, so the id simply doesn't exist under the current key. That used to bubble
   // up as an opaque unhandled error instead of just minting a fresh customer for the new mode.
-  if (customer) {
-    const stillValid = await stripe.customers.retrieve(customer.provider_customer_id)
-      .then((found) => !found.deleted)
-      .catch(() => false);
-    if (!stillValid) customer = null;
-  }
-  if (!customer) {
-    const created = await stripe.customers.create({ email: user.email, metadata: { supabase_user_id: user.id } }, {
-      idempotencyKey: `customer:${user.id}`,
-    });
-    const persisted = await admin.from("payment_customers").upsert({
-      user_id: user.id, provider: "stripe", provider_customer_id: created.id,
-    }, { onConflict: "user_id" }).select("provider_customer_id").single();
-    if (persisted.error || !persisted.data) throw new Error("Could not persist Stripe customer");
-    customer = persisted.data;
+  try {
+    if (customer) {
+      const stillValid = await stripe.customers.retrieve(customer.provider_customer_id)
+        .then((found) => !found.deleted)
+        .catch(() => false);
+      if (!stillValid) customer = null;
+    }
+    if (!customer) {
+      const created = await stripe.customers.create({ email: user.email, metadata: { supabase_user_id: user.id } }, {
+        idempotencyKey: `customer:${user.id}`,
+      });
+      const persisted = await admin.from("payment_customers").upsert({
+        user_id: user.id, provider: "stripe", provider_customer_id: created.id,
+      }, { onConflict: "user_id" }).select("provider_customer_id").single();
+      if (persisted.error || !persisted.data) throw new Error("Could not persist Stripe customer");
+      customer = persisted.data;
+    }
+  } catch (error) {
+    await releaseVoucher();
+    throw error;
   }
 
   if (input.referralCode) {
@@ -186,6 +208,8 @@ serve(async (request) => {
     session = await stripe.checkout.sessions.create({
       mode: "subscription",
       customer: customer.provider_customer_id,
+      // Picks the matching currency_options entry of the Price (D-0006).
+      currency: chargeCurrency,
       client_reference_id: user.id,
       line_items: [{ price: price.provider_price_id, quantity: 1 }],
       // A voucher discount is never combined with a manually typed Stripe promo code.
@@ -204,19 +228,18 @@ serve(async (request) => {
       subscription_data: { metadata: { supabase_user_id: user.id, plan_key: plan.key } },
     }, { idempotencyKey: `checkout:${user.id}:${input.requestId}` });
   } catch (error) {
-    if (voucherDiscount) await admin.rpc("release_voucher_reservation", { request_id_input: input.requestId });
-    if (rewardDiscount) await admin.rpc("release_reward_discount", { request_id_input: input.requestId });
+    await releaseVoucher();
     throw error;
   }
   if (!session.url?.startsWith("https://checkout.stripe.com/")) {
-    if (voucherDiscount) await admin.rpc("release_voucher_reservation", { request_id_input: input.requestId });
-    if (rewardDiscount) await admin.rpc("release_reward_discount", { request_id_input: input.requestId });
+    await releaseVoucher();
     throw new Error("Stripe returned an invalid Checkout URL");
   }
 
   const persisted = await admin.from("checkout_sessions").upsert({
     user_id: user.id, plan_id: plan.id, billing_cycle: input.billingCycle, request_id: input.requestId,
     provider_session_id: session.id, checkout_url: session.url, status: "open",
+    currency: session.currency?.toLowerCase() ?? chargeCurrency,
     expires_at: session.expires_at ? new Date(session.expires_at * 1000).toISOString() : null,
   }, { onConflict: "user_id,request_id" });
   if (persisted.error) throw new Error("Could not persist Checkout session");

@@ -25,7 +25,11 @@ export function UsersPage() {
 
   async function handleGrant(event: React.FormEvent) {
     event.preventDefault();
-    if (!targetUserId.trim() || !roleId || !reason.trim() || !user) return;
+    if (busy || !user) return;
+    if (!targetUserId || !roleId || reason.trim().length < 3) {
+      setFormError("Selecione o usuário e a role, e escreva um motivo com pelo menos 3 caracteres.");
+      return;
+    }
     setBusy(true);
     setFormError(null);
     try {
@@ -53,9 +57,14 @@ export function UsersPage() {
 
       <div className="qa-card">
         <h2>Conceder role</h2>
-        {formError ? <div className="qa-error">{formError}</div> : null}
+        {formError ? <div className="qa-error" role="alert">{formError}</div> : null}
         <form className="qa-form-row" onSubmit={handleGrant}>
-          <input aria-label="User ID" placeholder="User ID" value={targetUserId} onChange={(e) => setTargetUserId(e.target.value)} />
+          <select aria-label="Usuário" value={targetUserId} onChange={(e) => setTargetUserId(e.target.value)}>
+            <option value="">Selecione o usuário</option>
+            {(profiles.data ?? []).filter((profile) => profile.id !== user?.id).map((profile) => (
+              <option key={profile.id} value={profile.id}>{profile.email || profile.display_name || profile.id}</option>
+            ))}
+          </select>
           <select aria-label="Role" value={roleId} onChange={(e) => setRoleId(e.target.value)}>
             <option value="">Role…</option>
             {(roles.data ?? [])

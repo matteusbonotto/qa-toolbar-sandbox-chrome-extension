@@ -3,6 +3,8 @@ import { useRef } from "react";
 interface SegmentedOption {
   id: string;
   label: string;
+  // Spoken name when the visible label is a symbol (e.g. "R$" -> "Real brasileiro").
+  ariaLabel?: string;
   swatch?: string;
 }
 
@@ -11,9 +13,11 @@ interface SegmentedControlProps {
   options: SegmentedOption[];
   value: string;
   onChange: (id: string) => void;
+  // Keeps the group name for screen readers without showing it.
+  hideLabel?: boolean;
 }
 
-export function SegmentedControl({ label, options, value, onChange }: SegmentedControlProps) {
+export function SegmentedControl({ label, options, value, onChange, hideLabel }: SegmentedControlProps) {
   const groupRef = useRef<HTMLDivElement>(null);
   const moveSelection = (direction: 1 | -1) => {
     const current = Math.max(0, options.findIndex((option) => option.id === value));
@@ -23,7 +27,7 @@ export function SegmentedControl({ label, options, value, onChange }: SegmentedC
   };
   return (
     <div className="qts-sim-field">
-      {label ? <span className="qts-sim-field-label">{label}</span> : null}
+      {label && !hideLabel ? <span className="qts-sim-field-label">{label}</span> : null}
       <div ref={groupRef} className="qts-segmented" role="radiogroup" aria-label={label}>
         {options.map((option) => (
           <button
@@ -31,6 +35,7 @@ export function SegmentedControl({ label, options, value, onChange }: SegmentedC
             type="button"
             role="radio"
             aria-checked={option.id === value}
+            aria-label={option.ariaLabel}
             tabIndex={option.id === value ? 0 : -1}
             className={`qts-segmented-btn${option.id === value ? " is-active" : ""}`}
             onClick={() => onChange(option.id)}

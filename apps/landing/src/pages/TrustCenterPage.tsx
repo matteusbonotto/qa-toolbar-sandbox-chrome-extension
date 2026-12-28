@@ -1,75 +1,76 @@
 import { useEffect } from "react";
-import { Icon, type IconName } from "../components/Icon";
-import { EcosystemDiagram } from "../components/EcosystemDiagram";
-import { Reveal } from "../components/Reveal";
+import { LegalLayout } from "../components/LegalLayout";
 import { useI18n } from "../i18n/I18nProvider";
 
-const BADGE_ICONS: IconName[] = ["shieldCheck", "creditCard", "key", "archive"];
-
-// Reuses apps/landing/src/pages/PrivacyPolicyPage.tsx's `t.privacy.permissions` (the same
-// verified, accurate data - never a separate copy that could drift) and `t.privacy.securityBody`,
-// but presents them as a prominent, plain-language trust center instead of being buried inside
-// the legal policy wall. `/permissoes` and `/seguranca` both render this page; `focus` decides
-// which anchor it scrolls to on load.
+// Plain-language trust center for /permissoes and /seguranca. Permission reasons are the same
+// verified list as the privacy policy (t.privacy.permissions), never a second copy. It speaks in
+// user terms (what data, where it lives, who sees it, how to delete it); the stack diagram that
+// used to be here exposed implementation details and overflowed on phones, so it is no longer
+// shown. `focus` decides which section the page opens on.
 export function TrustCenterPage({ focus }: { focus: "permissions" | "security" }) {
   const { t } = useI18n();
 
   useEffect(() => {
-    const id = focus === "security" ? "trust-security" : "trust-permissions";
+    const id = focus === "security" ? "como-protegemos" : "permissoes";
     document.getElementById(id)?.scrollIntoView({ block: "start" });
   }, [focus]);
 
   return (
-    <main className="qts-privacy-page">
-      <div className="qts-container qts-privacy-inner">
-        <a className="qts-back-link" href={import.meta.env.BASE_URL}>
-          {t.trust.back}
-        </a>
-        <Reveal>
-          <span className="qts-eyebrow">{t.trust.eyebrow}</span>
-          <h1>{t.trust.title}</h1>
-          <p className="qts-section-lead">{t.trust.lead}</p>
-        </Reveal>
-
-        <p className="qts-trust-badges-title">{t.trust.badgesTitle}</p>
-        <div className="qts-trust-badges">
-          {t.trust.badges.map((badge, index) => (
-            <Reveal key={badge.title} delay={index * 0.06} className="qts-trust-badge">
-              <span className="qts-trust-badge-icon"><Icon name={BADGE_ICONS[index]!} /></span>
-              <h3>{badge.title}</h3>
-              <p>{badge.body}</p>
-            </Reveal>
-          ))}
-        </div>
-
-        <EcosystemDiagram />
-
-        <div className="qts-legal-sections">
-          <section className="qts-legal-section qts-legal-section-wide" id="trust-permissions">
-            <div className="qts-legal-section-head"><Icon name="lockFill" className="qts-legal-section-icon" /><h2>{t.trust.permissionsAnchorTitle}</h2></div>
-            <p className="qts-tool-lead">{t.trust.simpleExplanationBody}</p>
-            <div className="qts-permissions-list">
-              {t.privacy.permissions.map((permission) => (
-                <div key={permission.name} className="qts-permission-item">
-                  <code>{permission.name}</code>
-                  <p>{permission.reason}</p>
+    <LegalLayout
+      title={t.trust.title}
+      lead={t.trust.lead}
+      sections={[
+        {
+          id: "resumo",
+          title: t.trust.factsTitle,
+          body: (
+            <dl className="qts-trust-facts">
+              {t.trust.facts.map((fact) => (
+                <div key={fact.title}>
+                  <dt>{fact.title}</dt>
+                  <dd>{fact.body}</dd>
                 </div>
               ))}
-            </div>
-          </section>
-
-          <section className="qts-legal-section qts-legal-section-wide" id="trust-security">
-            <div className="qts-legal-section-head"><Icon name="shieldCheck" className="qts-legal-section-icon" /><h2>{t.trust.securityAnchorTitle}</h2></div>
-            <p>{t.privacy.securityBody}</p>
-          </section>
-
-          <section className="qts-legal-section qts-legal-section-wide">
-            <div className="qts-legal-section-head"><Icon name="envelope" className="qts-legal-section-icon" /><h2>{t.privacy.contactTitle}</h2></div>
-            <p className="qts-section-lead">{t.privacy.contactBody}</p>
-            <a className="qts-back-link" href={`${import.meta.env.BASE_URL}privacidade`}>{t.trust.fullPolicyLinkLabel}</a>
-          </section>
-        </div>
-      </div>
-    </main>
+            </dl>
+          ),
+        },
+        {
+          id: "permissoes",
+          title: t.trust.permissionsAnchorTitle,
+          body: (
+            <>
+              <p>{t.trust.simpleExplanationBody}</p>
+              <dl className="qts-permissions-list">
+                {t.privacy.permissions.map((permission) => (
+                  <div key={permission.name} className="qts-permission-item">
+                    <dt><code>{permission.name}</code></dt>
+                    <dd>{permission.reason}</dd>
+                  </div>
+                ))}
+              </dl>
+            </>
+          ),
+        },
+        {
+          id: "como-protegemos",
+          title: t.trust.securityAnchorTitle,
+          body: (
+            <ul className="qts-legal-points">
+              {t.trust.securityPoints.map((point) => <li key={point}>{point}</li>)}
+            </ul>
+          ),
+        },
+        {
+          id: "contato",
+          title: t.privacy.contactTitle,
+          body: (
+            <>
+              <p>{t.privacy.contactBody}</p>
+              <a className="qts-text-link" href={`${import.meta.env.BASE_URL}privacidade`}>{t.trust.fullPolicyLinkLabel}</a>
+            </>
+          ),
+        },
+      ]}
+    />
   );
 }

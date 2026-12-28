@@ -77,6 +77,57 @@ pelo campo **"Domínios de e-mail permitidos"** no Admin (Vouchers), gravado em
   "Exclusivo para e-mails @mblabs.com.br".
 - Motivo e detalhes de segurança: `docs/security.md` (Backend, item do voucher por domínio).
 
+## Preços em várias moedas (D-0006, 2026-12-28)
+
+Conta Stripe: Squidev (BR, moeda padrão brl). A mesma conta tem outros produtos (Condonotto);
+os scripts só tocam produtos com `metadata.qts_plan_key` e só o webhook cuja URL é exatamente
+`https://<ref>.supabase.co/functions/v1/stripe-webhook`.
+
+| Plano | BRL mês / ano | USD mês / ano | EUR mês / ano |
+|---|---|---|---|
+| `regression-runner` | 19 / 182 | 5 / 48 | 5 / 48 |
+| `root-cause-analyst` | 39 / 374 | 9 / 86 | 9 / 86 |
+| `release-manager` | 69 / 662 | 15 / 144 | 15 / 144 |
+
+Anual = 20% de desconto sobre 12 meses, arredondado para inteiro.
+
+- **Um Price por plano/ciclo** (catálogo `qts-2026-12`, `scripts/bootstrap-stripe-catalog.mjs`):
+  moeda base brl + `currency_options[usd|eur]`. O mesmo `provider_price_id` serve as três moedas,
+  então `stripe-webhook` continua mapeando assinatura para plano só pelo price id.
+- **Banco:** `stripe_prices.currency`/`amount_minor` = moeda base; `stripe_prices.currency_amounts`
+  = outras moedas, ex. `{"usd": 500, "eur": 500}` (chave ISO minúscula, centavos inteiros > 0,
+  validado por `valid_currency_amounts`). `checkout_sessions.currency` guarda a moeda da sessão;
+  `payment_events.currency` já vinha do evento do Stripe.
+- **Landing:** moeda pela região do idioma do navegador (`pt-BR` -> BRL, país do euro -> EUR,
+  resto -> USD); sem região no idioma, usa o fuso horário. O seletor R$ / US$ / € (radiogroup)
+  salva a escolha em `localStorage` (`qts:pricing-currency`) e ela vence a detecção. O seletor só
+  aparece quando todos os planos pagos têm a moeda. Código: `apps/landing/src/lib/currency.ts`.
+- **Checkout:** `checkout-create-session` aceita `currency` opcional (`brl|usd|eur`); sem ele
+  (extensão publicada, LP em cache) cobra na moeda base. Moeda sem valor no Price: 409
+  `currency_not_available`. Voucher de valor fixo (`amount_off`, sempre brl hoje) em outra moeda:
+  409 `voucher_currency_mismatch`; voucher percentual e desconto de recompensa valem em qualquer moeda.
+- **Admin:** MRR estimado separado por moeda (moeda da última fatura paga da assinatura).
+
+Atualizar price ids/valores depois de rodar o catálogo (SQL editor ou service role; o script
+imprime estas linhas prontas no stderr):
+
+```sql
+select public.configure_stripe_price('regression-runner', 'monthly', 'price_...', 1900, '{"usd":500,"eur":500}'::jsonb);
+select public.configure_stripe_price('regression-runner', 'yearly', 'price_...', 18200, '{"usd":4800,"eur":4800}'::jsonb);
+select public.configure_stripe_price('root-cause-analyst', 'monthly', 'price_...', 3900, '{"usd":900,"eur":900}'::jsonb);
+select public.configure_stripe_price('root-cause-analyst', 'yearly', 'price_...', 37400, '{"usd":8600,"eur":8600}'::jsonb);
+select public.configure_stripe_price('release-manager', 'monthly', 'price_...', 6900, '{"usd":1500,"eur":1500}'::jsonb);
+select public.configure_stripe_price('release-manager', 'yearly', 'price_...', 66200, '{"usd":14400,"eur":14400}'::jsonb);
+```
+
+Trocar o price id de uma linha faz `stripe-webhook` recusar eventos de assinaturas presas ao
+price antigo ("unauthorized price"). Só troque quando não houver assinatura ativa no price antigo.
+
+**Pendente do founder (IVA na UE):** Stripe Tax não está disponível para conta BR, então nada
+calcula nem recolhe IVA automaticamente. Venda em EUR para consumidor final na UE (B2C) exige
+IVA do país do cliente, normalmente pelo regime OSS não-União (registro em um Estado-membro e
+declaração trimestral). Até essa decisão, o preço em EUR é cobrado sem IVA destacado.
+
 ## Regras já em vigor (não usar dark patterns)
 
 - Não cobrar para excluir dados (fluxo LGPD já implementado, `account-delete`).

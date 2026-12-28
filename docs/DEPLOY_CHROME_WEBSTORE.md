@@ -111,6 +111,22 @@ Tanto os scripts locais quanto o job de CI rodam os scanners de segurança (`sec
   terminal com o motivo exato reportado pela Store (ex.: manifest inválido, permissão nova sem
   justificativa etc.).
 
-## Reenvio automatico quando a Store esta ocupada
+## Plano B: publicar sem GitHub Actions
 
-A Store recusa upload novo enquanto a versao anterior esta em revisao. O workflow de producao usa `--defer-if-pending`: nesse caso ele termina sem falha e o workflow `chrome-store-retry.yml` (a cada 3 horas, ou manual) confere com `--needs-publish` se a versao da main e maior que a da Store e dispara o envio de novo, ate a Store aceitar. Para furar a fila, cancele a revisao pendente no painel da Chrome Web Store (nao ha cancelamento pela API v1.1 usada aqui).
+Use quando o Actions estiver sem minutos ou falhando. Tudo roda na sua máquina, na branch `main`:
+
+1. `git checkout main && git pull`
+2. Confira se o token ainda vale: `node scripts/publish-chrome-webstore.mjs --needs-publish --env-file .env.edge.local`.
+   Erro `invalid_grant` significa token expirado: rode `npm run chrome-webstore:renew` e autorize de novo.
+3. Envie como rascunho: `npm run release:chrome:upload -- --env-file .env.edge.local`
+   (ou `release:chrome:publish` para já mandar para revisão). O argumento depois de `--` vai para o
+   script de envio, que é o último passo da cadeia.
+4. Se o envio pela API falhar, gere o pacote com `npm run package:extension` e suba
+   `artifacts/chrome-web-store-package.zip` à mão no painel do desenvolvedor da Chrome Web Store.
+
+Para o token parar de expirar a cada 7 dias, mude a tela de consentimento OAuth do Google Cloud de
+"Testing" para "In production".
+
+## Reenvio quando a Store esta ocupada
+
+A Store recusa upload novo enquanto a versao anterior esta em revisao. O workflow de producao usa `--defer-if-pending`: nesse caso ele termina sem falha e o workflow `chrome-store-retry.yml` (só manual desde 2026-12-28) confere com `--needs-publish` se a versao da main e maior que a da Store e dispara o envio de novo, ate a Store aceitar. Para furar a fila, cancele a revisao pendente no painel da Chrome Web Store (nao ha cancelamento pela API v1.1 usada aqui).

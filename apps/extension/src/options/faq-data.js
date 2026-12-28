@@ -41,7 +41,7 @@
     {
       key: "toolsMenuSearch",
       question: "Como encontro uma ferramenta rápido no menu Tools?",
-      answer: "Ao abrir o Tools, o cursor já fica no campo de busca: digite parte do nome (sem precisar de acento) e pressione Enter para abrir a primeira ferramenta encontrada. As ferramentas ficam em cinco seções (Evidências e relatórios, Inspeção e rede, Dados e formulários, Visual e layout, Ambiente); clique no título de uma seção para recolher ou expandir, e o navegador lembra sua escolha. Pass e Fail continuam a um clique na barra; a seta ao lado deles abre o menu Resultado, com os outros marcadores e o Status do teste.",
+      answer: "Ao abrir o Tools, o cursor já fica no campo de busca: digite parte do nome (sem precisar de acento) e pressione Enter para abrir a primeira ferramenta encontrada. No topo ficam as Essenciais, as 8 ferramentas do dia a dia. As demais ficam em Avançado: clique uma vez para abrir, e o navegador lembra sua escolha. A busca procura em todas, inclusive nas avançadas. As setas do teclado andam pelo menu e Esc fecha. Pass e Fail continuam a um clique na barra; a seta ao lado deles abre o menu Resultado, com os outros marcadores e o Status do teste.",
     },
     {
       key: "recordingReload",
@@ -56,7 +56,7 @@
     {
       key: "firstAccess",
       question: "O que acontece no primeiro acesso depois de instalar a extensão?",
-      answer: "A instalação abre a página de demonstração e sincroniza uma sessão válida da landing page com a extensão. Depois do primeiro login confirmado, o tour guiado começa automaticamente uma única vez; ele continua disponível no painel Tutorial para você refazer quando quiser.",
+      answer: "A instalação abre a página de demonstração. São 3 passos: 1) entrar na sua conta; 2) escolher um perfil de uso e onde a barra aparece (só nos sites que você salvar ou em todos); 3) um tour rápido de 3 balões: Pass e Fail, print e menu Ferramentas. O tutorial completo, com todas as ferramentas, fica no painel Tutorial para fazer quando quiser.",
     },
     {
       key: "contextMenu",
@@ -69,9 +69,14 @@
       answer: "O resumo compara cada caso com as regras HTML declaradas no campo. Required, tipo, pattern e limites aparecem com o resultado esperado ou a indicação de revisão. Se não houver regra, o registro fica como diagnóstico. O histórico é local, não guarda valores digitados e pode ser limpo a qualquer momento.",
     },
     {
+      key: "quickSiteSetup",
+      question: "Como faço a barra reconhecer o meu site?",
+      answer: "Abra o site, clique no ícone da extensão e escolha o nome do ambiente: STAGE, PROD, QA ou outro nome. Um clique salva o site inteiro (com a porta, se houver, como localhost:3000) e a página recarrega com a barra. Se não houver produto, ele é criado com o nome do site. Para mudar, abra o ícone de novo e escolha outro nome. Produto, regra de correspondência e exibição ficam em Avançado.",
+    },
+    {
       key: "guidedSetup",
       question: "Como funciona o Criar workspace (configuração guiada)?",
-      answer: "Abra Workspace e clique em Criar workspace. São poucas perguntas: a empresa que você testa (cliente, ex.: Bankeiro), o produto dessa empresa (ex.: Uzzipay) e onde a barra aparece. Em todos os sites, a configuração termina ali. Em sites específicos, você cria cada ambiente com nome e cor e, dentro dele, os endereços onde a barra daquele ambiente aparece (ex.: STG azul em https://stg.uzzipay.com.br/*). No fim, confira o resumo e clique em Concluir. Contas, pagamentos, dispositivos e Inspectors ficam como próximos passos opcionais.",
+      answer: "O jeito mais rápido é pelo ícone da extensão (veja a pergunta acima). Para cadastrar vários ambientes de uma vez, abra Workspace e clique em Criar workspace: a empresa que você testa (ex.: Bankeiro), o produto dessa empresa (ex.: Uzzipay) e cada ambiente com nome, cor e endereço (ex.: STG azul em https://stg.uzzipay.com.br). Um endereço de página interna vale para o site inteiro; para limitar a um caminho, abra Só uma parte do site?. A escolha de onde a barra aparece vem do primeiro acesso e muda em Barra e aparência. Contas, pagamentos, dispositivos e Inspectors ficam como próximos passos opcionais.",
     },
     {
       key: "workspaceOrder",
@@ -111,7 +116,7 @@
     {
       key: "support",
       question: "Encontrei um problema ou tenho uma sugestão, para onde envio?",
-      answer: "Escreva para contato@matheusbonotto.com.br com o máximo de contexto possível: screenshot, passos e o que você esperava que acontecesse.",
+      answer: "Escreva para suporte@squidev.com.br com o máximo de contexto possível: screenshot, passos e o que você esperava que acontecesse.",
     },
   ];
 

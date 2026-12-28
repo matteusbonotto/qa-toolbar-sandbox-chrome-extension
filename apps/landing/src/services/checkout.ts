@@ -8,6 +8,14 @@ export type BillingCycle = "monthly" | "yearly";
 export interface DisplayPrice {
   amountMinor: number;
   currency: string;
+  // Every currency this Stripe Price can be charged in (base included), in minor units.
+  amounts?: Record<string, number>;
+}
+
+// The same price in another currency, or undefined when the Price has no such currency option.
+export function priceInCurrency(price: DisplayPrice | undefined, currency: string): DisplayPrice | undefined {
+  const amountMinor = price?.amounts?.[currency] ?? (price?.currency === currency ? price.amountMinor : undefined);
+  return amountMinor ? { amountMinor, currency } : undefined;
 }
 
 export type PriceCatalog = Partial<Record<PlanId, Partial<Record<BillingCycle, DisplayPrice>>>>;
@@ -74,19 +82,25 @@ async function functionErrorCode(error: unknown): Promise<string> {
 
 export async function loadPriceCatalog(): Promise<PriceCatalog> {
   const client = requireClient();
-  const { data, error } = await client.from("stripe_prices")
-    .select("billing_cycle,amount_minor,currency,plans!inner(key)")
-    .eq("is_active", true);
+  // "*" instead of naming currency_amounts: a database not migrated yet still answers (base
+  // currency only) instead of failing the whole pricing section.
+  const { data, error } = await client.from("stripe_prices").select("*,plans!inner(key)").eq("is_active", true);
   if (error) throw new Error("pricing_unavailable");
 
   const catalog: PriceCatalog = {};
-  for (const row of data ?? []) {
+  type PriceRow = { billing_cycle: string; amount_minor: number; currency: string; currency_amounts?: unknown;
+    plans: { key: string } | { key: string }[] | null };
+  for (const row of (data ?? []) as unknown as PriceRow[]) {
     const planRelation = Array.isArray(row.plans) ? row.plans[0] : row.plans;
     const planKey = planRelation?.key as PlanId | undefined;
     const cycle = row.billing_cycle as BillingCycle;
     if (!planKey || !["monthly", "yearly"].includes(cycle)) continue;
     catalog[planKey] ??= {};
-    catalog[planKey]![cycle] = { amountMinor: Number(row.amount_minor), currency: row.currency };
+    const amounts: Record<string, number> = { [row.currency]: Number(row.amount_minor) };
+    for (const [currency, value] of Object.entries((row.currency_amounts ?? {}) as Record<string, unknown>)) {
+      if (/^[a-z]{3}$/.test(currency) && Number.isInteger(value) && Number(value) > 0) amounts[currency] = Number(value);
+    }
+    catalog[planKey]![cycle] = { amountMinor: Number(row.amount_minor), currency: row.currency, amounts };
   }
   return catalog;
 }
@@ -184,6 +198,7 @@ export async function startCheckout(input: {
   planId: PlanId;
   billingCycle: BillingCycle;
   voucherCode: string | null;
+  currency?: string;
 }): Promise<CheckoutResult> {
   const client = requireClient();
   const requestId = crypto.randomUUID();
@@ -194,6 +209,7 @@ export async function startCheckout(input: {
       billingCycle: input.billingCycle,
       requestId,
       ...(input.voucherCode ? { voucherCode: input.voucherCode } : {}),
+      ...(input.currency ? { currency: input.currency } : {}),
     },
   });
   if (error) throw new Error(await functionErrorCode(error));

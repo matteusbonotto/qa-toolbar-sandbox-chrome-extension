@@ -12,6 +12,7 @@ import {
   handoffSessionToExtension,
   loadPriceCatalog,
   previewVoucher,
+  priceInCurrency,
   sendPasswordReset,
   sendSignInLink,
   signIn,
@@ -40,6 +41,7 @@ import { emailDomainAllowed, formatAllowedDomains } from "../lib/voucherDomains"
 import { useI18n } from "../i18n/I18nProvider";
 import { SegmentedControl } from "../components/SegmentedControl";
 import { OPEN_ACCOUNT_MODAL_EVENT } from "../lib/accountModal";
+import { CURRENCIES, preferredCurrency, savePreferredCurrency, type Currency } from "../lib/currency";
 
 const voucherPattern = /^[A-Z0-9-]{6,64}$/;
 const voucherErrorCodes = new Set([
@@ -82,6 +84,16 @@ export function PricingSection() {
   const [priceCatalog, setPriceCatalog] = useState<PriceCatalog>({});
   const [pricingLoading, setPricingLoading] = useState(true);
   const [pricingError, setPricingError] = useState<string | null>(null);
+  const [currency, setCurrency] = useState<Currency>(() => preferredCurrency());
+  // Currencies every paid plan can be charged in, so the selector never offers a price that is missing.
+  const availableCurrencies = useMemo(() => {
+    const prices = pricingPlans.filter((plan) => !plan.isFree)
+      .flatMap((plan) => [priceCatalog[plan.id]?.monthly, priceCatalog[plan.id]?.yearly]);
+    if (!prices.length || prices.some((price) => !price)) return [];
+    return CURRENCIES.filter((code) => prices.every((price) => priceInCurrency(price, code)));
+  }, [priceCatalog]);
+  const baseCurrency = (priceCatalog["regression-runner"]?.monthly?.currency ?? "brl") as Currency;
+  const displayCurrency = availableCurrencies.includes(currency) ? currency : baseCurrency;
   // Derived from the real catalog (not a fixed marketing number) so this badge can never
   // diverge from the monthly/yearly prices actually charged - see docs/CHECKLIST_BUGFIX_PASS2.md
   // note about hardcoded discount claims.
@@ -371,6 +383,8 @@ export function PricingSection() {
     if (code === "voucher_already_redeemed") return t.pricing.voucherAlreadyRedeemed;
     if (code === "voucher_plan_mismatch") return t.pricing.voucherPlanMismatch;
     if (code === "voucher_domain_not_allowed") return domainNotAllowedMessage(voucherDomains);
+    if (code === "voucher_currency_mismatch") return t.pricing.voucherCurrencyMismatch;
+    if (code === "currency_not_available") return t.pricing.currencyNotAvailable;
     if (code === "authentication_required" || code === "invalid_session") return t.pricing.authRequired;
     if (code === "backend_not_configured") return t.pricing.configUnavailable;
     if (code === "subscription_already_exists") return t.pricing.alreadySubscribed;
@@ -673,7 +687,7 @@ export function PricingSection() {
     // Leaving for Stripe: the button keeps saying so until the navigation happens.
     let leavingForCheckout = false;
     try {
-      const result = await startCheckout({ planId, billingCycle: cycle, voucherCode });
+      const result = await startCheckout({ planId, billingCycle: cycle, voucherCode, currency: displayCurrency });
       if (result.checkoutUrl) {
         leavingForCheckout = true;
         setRedirectingToStripe(true);
@@ -1016,7 +1030,7 @@ export function PricingSection() {
 
   function planCtaState(planId: PlanId) {
     const plan = pricingPlans.find((item) => item.id === planId)!;
-    const price = priceCatalog[planId]?.[billingCycle];
+    const price = priceInCurrency(priceCatalog[planId]?.[billingCycle], displayCurrency);
     // `billing` is only present for a real Stripe subscription row - that's what blocks
     // buying a *different* plan (contacting support to switch). A founder/trial/voucher
     // grant with no Stripe subscription must never block a purchase, per the product rule
@@ -1061,10 +1075,7 @@ export function PricingSection() {
     <section className="qts-section" id="planos">
       <div className="qts-container">
         <Reveal className="qts-section-head">
-          <div className="qts-section-head-main">
-            <span className="qts-eyebrow">{t.pricing.eyebrow}</span>
-            <h2>{t.pricing.title}</h2>
-          </div>
+          <h2>{t.pricing.title}</h2>
           <p className="qts-section-head-lead">{t.pricing.lead}</p>
         </Reveal>
 
@@ -1331,6 +1342,22 @@ export function PricingSection() {
         ) : null}
 
         <div className="qts-billing-toggle-row">
+          {availableCurrencies.length > 1 ? (
+            <SegmentedControl
+              label={t.pricing.currencyLabel}
+              hideLabel
+              value={displayCurrency}
+              onChange={(value) => {
+                setCurrency(value as Currency);
+                savePreferredCurrency(value as Currency);
+              }}
+              options={availableCurrencies.map((code) => ({
+                id: code,
+                label: code === "brl" ? "R$" : code === "usd" ? "US$" : "€",
+                ariaLabel: t.pricing.currencyNames[code],
+              }))}
+            />
+          ) : null}
           <SegmentedControl
             label=""
             value={billingCycle}
@@ -1459,7 +1486,7 @@ export function PricingSection() {
           ) : null}
         </div>
 
-        <div className={`qts-pricing-grid${pricingLoading ? " is-loading" : ""}`} aria-busy={pricingLoading}>
+        <div className={`qts-pricing-grid${pricingLoading ? " is-loading" : ""}`} aria-busy={pricingLoading} data-stagger>
           {pricingPlans.map((plan) => {
             const planText = t.pricing.plans[plan.id];
             const unavailable = pricingError ? "-" : t.pricing.working;

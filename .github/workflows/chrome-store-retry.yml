@@ -1,12 +1,12 @@
 name: Retry Chrome Web Store upload
 
-# The store rejects uploads while a previous version is still in review. This workflow runs every
-# 3 hours and, only when main's version is newer than the one the store holds, starts the normal
-# production workflow (same smoke tests and checks). That workflow exits quietly when the store
-# is still busy, so this keeps trying until the upload is accepted, with no failed-run noise.
+# The store rejects uploads while a previous version is still in review. Run this by hand: only
+# when main's version is newer than the one the store holds, it starts the normal production
+# workflow (same smoke tests and checks).
+# The 3-hour cron was removed on 2026-12-28: with an expired refresh token it failed 8 times a day
+# and used up the month's Actions quota. Local publishing is the default path now (see
+# docs/DEPLOY_CHROME_WEBSTORE.md, "Plano B").
 on:
-  schedule:
-    - cron: "17 */3 * * *"
   workflow_dispatch:
 
 permissions:

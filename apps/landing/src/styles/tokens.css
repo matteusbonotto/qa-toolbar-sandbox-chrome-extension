@@ -1,46 +1,100 @@
+/* Design tokens. Palette comes from the logo itself (sand #F5BB37, blue #1F6DAB, navy band), not
+   from a template: sand is the one action colour, blue is for links and information, green/red are
+   reserved for Pass/Fail meaning. Every value has a light and a dark side via light-dark(); the
+   active side follows `color-scheme`, which is "light dark" (system) by default and pinned when the
+   visitor picks a theme (html[data-theme], set by useTheme and by the inline script in index.html
+   before first paint, so there is no flash of the wrong theme).
+   Contrast (WCAG 2.2 AA) was measured for each text/background pair; see the comments per token. */
 :root {
-  --qts-bg: #06070c;
-  --qts-bg-elevated: #0d0f18;
-  --qts-bg-card: #12141f;
-  --qts-bg-card-hover: #171a29;
-  --qts-border: rgba(255, 255, 255, 0.08);
-  --qts-border-strong: rgba(255, 255, 255, 0.16);
+  color-scheme: light dark;
 
-  --qts-text: #f4f5f9;
-  --qts-text-muted: #a6acc2;
-  --qts-text-dim: #6d7390;
+  /* Surfaces */
+  --qts-bg: light-dark(#fbf4e6, #0a1428);
+  --qts-bg-elevated: light-dark(#f4ead5, #0e1a31);
+  --qts-bg-card: light-dark(#fffdf7, #12203a);
+  --qts-bg-card-hover: light-dark(#f6eedf, #182a4a);
+  --qts-border: light-dark(rgba(15, 26, 46, 0.12), rgba(244, 235, 221, 0.1));
+  --qts-border-strong: light-dark(rgba(15, 26, 46, 0.24), rgba(244, 235, 221, 0.2));
 
-  --qts-accent: #7c5cff;
-  --qts-accent-strong: #9d84ff;
-  --qts-accent-soft: rgba(124, 92, 255, 0.16);
-  --qts-teal: #33d6b0;
-  --qts-teal-soft: rgba(51, 214, 176, 0.16);
-  /* Reserved for the small set of things a visitor genuinely needs to notice or act on right now
-     (e.g. "install the extension now that you have access") - deliberately a different, more
-     saturated green than --qts-teal (which stays the calmer "this succeeded" color) so it doesn't
-     get diluted by overuse. */
-  --qts-highlight: #22c55e;
-  --qts-highlight-strong: #4ade80;
-  --qts-highlight-soft: rgba(34, 197, 94, 0.18);
-  --qts-amber: #ffb454;
-  --qts-amber-soft: rgba(255, 180, 84, 0.16);
-  --qts-red: #ff6b6b;
-  --qts-red-soft: rgba(255, 107, 107, 0.16);
+  /* Text is navy ink, not grey-black, so even body copy carries the brand. Light: 15.9 / 8.1 /
+     5.6 on paper. Dark (warm ivory): 13.7 / 8.6 / 5.8 on card. */
+  --qts-text: light-dark(#0f1a2e, #f4ebdd);
+  --qts-text-muted: light-dark(#3d4a63, #b3bdd1);
+  --qts-text-dim: light-dark(#56627a, #8f9ab3);
+  /* Blue band: a cool zone that alternates with the warm paper (tools, tutorials). */
+  --qts-zone-blue: light-dark(#eaf1fa, #0e1a31);
+  /* Home background: fades to ice on scroll (lib/parallax.ts). Navy bands: marquee and footer. */
+  --qts-tone-ice: light-dark(#e3edf9, #10203d);
+  --qts-tone-navy: light-dark(#0a1428, #040a17);
 
-  --qts-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --qts-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.35);
-  --qts-shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.45);
-  --qts-shadow-glow: 0 0 0 1px rgba(124, 92, 255, 0.3), 0 20px 60px rgba(124, 92, 255, 0.25);
+  /* Sand: a fill (with --qts-on-accent text, 10.6:1) in both themes. As text it would fail on
+     paper, so text uses --qts-accent-text (5.3:1 light, 9.4:1 dark). */
+  --qts-accent: #f5bb37;
+  --qts-accent-strong: light-dark(#e3a61c, #ffcd4d);
+  --qts-accent-text: light-dark(#8a5a00, #f5bb37);
+  --qts-accent-soft: light-dark(rgba(245, 187, 55, 0.24), rgba(245, 187, 55, 0.14));
+  --qts-on-accent: #0f1a2e;
 
-  --qts-radius-sm: 8px;
-  --qts-radius-md: 14px;
-  --qts-radius-lg: 22px;
+  /* Logo blue is the secondary colour: navigation state, focus, icons, the "how it works" side.
+     As text 5.0:1 on paper, 5.5:1 on dark card. As a fill it carries white text (5.5:1). */
+  --qts-blue: light-dark(#1f6dab, #4c9be8);
+  --qts-blue-fill: #1f6dab;
+  --qts-on-blue: #ffffff;
+  --qts-blue-soft: light-dark(rgba(31, 109, 171, 0.12), rgba(76, 155, 232, 0.16));
+
+  /* Status colours: pass / fail / blocked. Names kept (teal/red/amber) because pricing, account
+     and rewards CSS already consume them. */
+  --qts-teal: light-dark(#0f6b42, #3ddc97);
+  --qts-teal-soft: light-dark(rgba(15, 107, 66, 0.12), rgba(61, 220, 151, 0.14));
+  --qts-red: light-dark(#b4231a, #ff6b5b);
+  --qts-red-soft: light-dark(rgba(180, 35, 26, 0.1), rgba(255, 107, 91, 0.14));
+  --qts-amber: light-dark(#8a5a00, #f5a524);
+  --qts-amber-soft: light-dark(rgba(138, 90, 0, 0.12), rgba(245, 165, 36, 0.14));
+  /* "Install now" is the only element allowed to shout, so it keeps its own green fill. */
+  --qts-highlight: #3ddc97;
+  --qts-highlight-strong: #6be8b2;
+  --qts-highlight-soft: rgba(61, 220, 151, 0.18);
+
+  /* The product captures are always dark, so what sits on them uses fixed colours. */
+  --qts-capture-bg: #05070c;
+  --qts-stamp-pass: #3ddc97;
+  --qts-stamp-fail: #ff6b5b;
+  --qts-stamp-blocked: #f5a524;
+
+  /* Navy band (footer): the logo's band colour, dark in both themes. */
+  --qts-band-bg: #0a1428;
+  --qts-band-hover: #182a4a;
+  --qts-band-border: rgba(244, 235, 221, 0.12);
+  --qts-band-text: #f4ebdd;
+  --qts-band-muted: #b3bdd1;
+  --qts-band-dim: #8f9ab3;
+  --qts-band-blue: #4c9be8;
+
+  --qts-mask: #000;
+  --qts-logo-shadow: light-dark(rgba(15, 26, 46, 0.25), rgba(0, 0, 0, 0.5));
+  --qts-accent-shadow: light-dark(rgba(138, 90, 0, 0.25), rgba(245, 187, 55, 0.18));
+  --qts-on-blue-soft: rgba(255, 255, 255, 0.16);
+
+  --qts-overlay: light-dark(rgba(15, 26, 46, 0.55), rgba(4, 8, 18, 0.74));
+
+  /* Solid surfaces: shadows only separate layers, they never glow. */
+  --qts-shadow-sm: 0 1px 2px light-dark(rgba(15, 26, 46, 0.08), rgba(0, 0, 0, 0.4));
+  --qts-shadow-md: 0 8px 20px light-dark(rgba(15, 26, 46, 0.12), rgba(0, 0, 0, 0.35));
+  --qts-shadow-lg: 0 18px 48px light-dark(rgba(15, 26, 46, 0.18), rgba(0, 0, 0, 0.5));
+  --qts-shadow-glow: 0 0 0 1px var(--qts-accent);
+
+  /* One radius scale. Pill only where the shape means something (toggles, chips). */
+  --qts-radius-sm: 4px;
+  --qts-radius-md: 8px;
+  --qts-radius-lg: 12px;
   --qts-radius-pill: 999px;
 
-  --qts-font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --qts-font-mono: "SFMono-Regular", "JetBrains Mono", Consolas, monospace;
+  --qts-font-display: "Bricolage Grotesque Variable", "Segoe UI", system-ui, sans-serif;
+  --qts-font-sans: "Inter Tight Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --qts-font-mono: "JetBrains Mono Variable", ui-monospace, Consolas, monospace;
 
   --qts-container: 1180px;
+  --qts-gutter: clamp(20px, 4vw, 40px);
   --qts-space-1: 4px;
   --qts-space-2: 8px;
   --qts-space-3: 12px;
@@ -50,26 +104,30 @@
   --qts-space-7: 48px;
   --qts-space-8: 64px;
   --qts-space-9: 96px;
+  --qts-section-y: clamp(64px, 9vw, 120px);
 
-  /* Type scale - new tokens, not yet adopted by every existing rule (that migration is a
-     separate, lower-risk-in-isolation pass). Available for new/updated components starting now. */
-  --qts-text-xs: 0.75rem;
-  --qts-text-sm: 0.85rem;
-  --qts-text-base: 0.95rem;
-  --qts-text-md: 1.05rem;
-  --qts-text-lg: 1.25rem;
-  --qts-text-xl: 1.5rem;
-  --qts-text-2xl: clamp(1.8rem, 3.5vw, 2.6rem);
-  --qts-text-3xl: clamp(2.2rem, 5vw, 3.6rem);
+  /* Type scale: body never below 1rem, meta never below 0.875rem (14px). */
+  --qts-text-xs: 0.875rem;
+  --qts-text-sm: 0.9375rem;
+  --qts-text-base: 1rem;
+  --qts-text-md: 1.125rem;
+  --qts-text-lg: 1.3125rem;
+  --qts-text-xl: 1.625rem;
+  --qts-text-2xl: clamp(2rem, 4.2vw, 3rem);
+  --qts-text-3xl: clamp(2.5rem, 6vw, 4.5rem);
+
+  --qts-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Breakpoint reference (plain CSS media queries can't consume custom properties in their
-   condition, so this is documentation, not a usable token) - use these exact values in any new
-   @media rule instead of picking an arbitrary pixel number:
-     --qts-bp-sm: 400px   (smallest phones)
-     --qts-bp-md: 720px   (phone -> tablet)
-     --qts-bp-lg: 960px   (tablet -> small desktop)
-     --qts-bp-xl: 1280px  (small desktop -> wide) */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+/* Breakpoints (media queries cannot read custom properties): 400 / 720 / 960 / 1280 px. */
 
 * {
   box-sizing: border-box;
@@ -85,6 +143,7 @@ body {
 
 html {
   scroll-behavior: smooth;
+  scroll-padding-top: 80px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -97,8 +156,10 @@ body {
   background: var(--qts-bg);
   color: var(--qts-text);
   font-family: var(--qts-font-sans);
-  line-height: 1.5;
+  font-size: var(--qts-text-base);
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 img,
@@ -107,22 +168,22 @@ svg {
   max-width: 100%;
 }
 
-/* Brand logo: colored artwork by default, swapped for the white variant when the visitor's
-   OS/browser reports a dark color scheme preference (independent of this site's own fixed-dark
-   background, which the colored logo already renders fine against). The doubled class selector
-   (.qts-logo-dark.qts-logo-dark) is a deliberate specificity bump: app.css loads after this file
-   and declares its own unconditional `display: block` on the shared .qts-site-toolbar-logo/
-   .qts-footer-logo classes at equal specificity to a plain `.qts-logo-dark`, which - being later
-   in source order - would otherwise always win and show both logos stacked at once regardless of
-   color scheme. */
+/* Logo swap follows the effective theme (explicit choice first, then the OS). The doubled class
+   is a specificity bump over the components' own `display` rules. */
 .qts-logo-dark.qts-logo-dark {
   display: none;
 }
+:root[data-theme="dark"] .qts-logo-light.qts-logo-light {
+  display: none;
+}
+:root[data-theme="dark"] .qts-logo-dark.qts-logo-dark {
+  display: block;
+}
 @media (prefers-color-scheme: dark) {
-  .qts-logo-light.qts-logo-light {
+  :root:not([data-theme="light"]) .qts-logo-light.qts-logo-light {
     display: none;
   }
-  .qts-logo-dark.qts-logo-dark {
+  :root:not([data-theme="light"]) .qts-logo-dark.qts-logo-dark {
     display: block;
   }
 }
@@ -131,11 +192,20 @@ a {
   color: inherit;
 }
 
-button {
+button,
+input,
+select,
+textarea {
   font-family: inherit;
 }
 
 ::selection {
-  background: var(--qts-accent-soft);
-  color: var(--qts-text);
+  background: var(--qts-accent);
+  color: var(--qts-on-accent);
+}
+
+/* One focus ring for every interactive element, visible instantly, in both themes. */
+:focus-visible {
+  outline: 3px solid var(--qts-blue);
+  outline-offset: 2px;
 }

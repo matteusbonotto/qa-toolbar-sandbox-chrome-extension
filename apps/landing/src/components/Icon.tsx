@@ -1,6 +1,9 @@
 // Bootstrap Icons (MIT), imported per-icon as raw SVG so only the ones actually used end up in
 // the bundle. `fill="currentColor"` in the source SVGs means these inherit text color via CSS.
 import iconArchive from "bootstrap-icons/icons/archive.svg?raw";
+import iconMoon from "bootstrap-icons/icons/moon.svg?raw";
+import iconCircleHalf from "bootstrap-icons/icons/circle-half.svg?raw";
+import iconSearch from "bootstrap-icons/icons/search.svg?raw";
 import iconAspectRatio from "bootstrap-icons/icons/aspect-ratio.svg?raw";
 import iconAward from "bootstrap-icons/icons/award.svg?raw";
 import iconBraces from "bootstrap-icons/icons/braces.svg?raw";
@@ -116,6 +119,9 @@ const ICONS = {
   browserChrome: iconBrowserChrome,
   download: iconDownload,
   ticketPerforated: iconTicketPerforated,
+  moon: iconMoon,
+  circleHalf: iconCircleHalf,
+  search: iconSearch,
 } as const;
 
 export type IconName = keyof typeof ICONS;

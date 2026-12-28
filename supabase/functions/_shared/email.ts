@@ -22,7 +22,7 @@ export async function sendPaymentFailedEmail(toEmail: string): Promise<void> {
         + "O acesso aos recursos pagos foi bloqueado temporariamente até a fatura ser regularizada.</p>"
         + "<p>Verifique se o cartão cadastrado está válido e com limite disponível, ou atualize o "
         + "método de pagamento pelo mesmo link de checkout usado na assinatura.</p>"
-        + "<p>Se precisar de ajuda, escreva para contato@matheusbonotto.com.br.</p>",
+        + "<p>Se precisar de ajuda, escreva para suporte@squidev.com.br.</p>",
     }),
   });
   if (!response.ok) {

@@ -1,7 +1,7 @@
 // Builds a visually distinct test extension that can live beside production in Chrome.
 // It never changes apps/extension in place and refuses to use the production backend.
 import { createWriteStream } from "node:fs";
-import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, relative, resolve } from "node:path";
 import { ZipArchive } from "archiver";
 
@@ -60,6 +60,28 @@ if (!authBackendDeclaration) throw new Error("Não foi possível localizar o bac
 const declaredBackend = authBackendDeclaration.slice(authBackendDeclaration.indexOf('"') + 1, -2);
 if (declaredBackend !== productionBackend) throw new Error("O auth.js não aponta para o backend de produção esperado.");
 await writeFile(authPath, authSource.replace(authBackendPattern, `const FUNCTIONS_BASE_URL = "${backendUrl}";`), "utf8");
+
+// Every other file that names the production project must follow the same isolated backend, or the
+// [TESTE] build keeps calling production (audit 2026-12-28: legal-registration 403 on every
+// Settings open and the Multi Testador Realtime socket). Each rewrite fails loudly if the pattern
+// moved, and the final scan refuses to ship any leftover production host.
+async function rewriteBackendReference(relativePath, pattern, replacement, description) {
+  const path = resolve(outputDir, relativePath);
+  const source = await readFile(path, "utf8");
+  if (!pattern.test(source)) throw new Error(`Não foi possível localizar ${description} em ${relativePath}.`);
+  await writeFile(path, source.replace(pattern, replacement), "utf8");
+}
+const realtimeUrl = `${parsedBackendUrl.protocol === "https:" ? "wss:" : "ws:"}//${parsedBackendUrl.host}/realtime/v1/websocket`;
+await rewriteBackendReference("src/lib/legal-content.js", /^(\s*)const FUNCTIONS_BASE_URL = "[^"]+";$/m, `$1const FUNCTIONS_BASE_URL = "${backendUrl}";`, "o backend de funções");
+await rewriteBackendReference("src/background/multi-tester.js", /^const REALTIME_URL = "[^"]+";$/m, `const REALTIME_URL = "${realtimeUrl}";`, "o Realtime do Multi Testador");
+// The anon key is project-specific and public by design; the test project's key is optional.
+const testAnonKey = process.env.QTS_TEST_SUPABASE_ANON_KEY;
+if (testAnonKey) await rewriteBackendReference("src/background/multi-tester.js", /^const SUPABASE_ANON_KEY = "[^"]+";$/m, `const SUPABASE_ANON_KEY = ${JSON.stringify(testAnonKey)};`, "a chave anon");
+for (const relativePath of (await readdir(resolve(outputDir, "src"), { recursive: true })).filter((name) => /\.(js|html|json)$/.test(name)).map((name) => `src/${name}`)) {
+  if ((await readFile(resolve(outputDir, relativePath), "utf8")).includes("xhusvkylbouwtpcevgri.supabase.co")) {
+    throw new Error(`SEGURANÇA: ${relativePath} ainda aponta para o backend de produção no pacote TESTE.`);
+  }
+}
 
 const outputArg = process.argv.find((value) => value.startsWith("--output="))?.slice(9);
 const zipPath = resolve(root, outputArg || `artifacts/qa-toolbar-sandbox-TESTE-v${manifest.version}.zip`);

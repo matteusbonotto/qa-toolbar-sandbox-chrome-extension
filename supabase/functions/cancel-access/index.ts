@@ -71,8 +71,16 @@ async function tryAutoRefund(admin: Admin, userId: string, email: string, subscr
     return { refunded: false, reason: "refund_failed" };
   }
   // Com o dinheiro devolvido, o acesso acaba agora; o webhook customer.subscription.deleted
-  // sincroniza o plano.
-  await stripe.subscriptions.cancel(subscriptionId);
+  // sincroniza o plano. Se o cancelamento na Stripe falhar, o reembolso já saiu: segue como
+  // reembolsado para o chamador marcar a assinatura local como cancelada. Lançar aqui faria a nova
+  // tentativa cair em "already_refunded" e no modo at_period_end, mantendo o acesso.
+  try {
+    await stripe.subscriptions.cancel(subscriptionId);
+  } catch (error) {
+    console.error("cancel-access: stripe cancel after refund failed, needs manual cancel", {
+      subscriptionId, message: error instanceof Error ? error.message : String(error),
+    });
+  }
   return { refunded: true, amount: charge.amount_captured, currency: charge.currency };
 }
 
@@ -100,7 +108,9 @@ serve(async (request) => {
     if (user.email) {
       const outcome = await tryAutoRefund(admin, user.id, user.email, subscription.provider_subscription_id);
       if (outcome.refunded) {
-        await admin.from("subscriptions").update({ status: "canceled", cancel_at_period_end: true }).eq("id", subscription.id);
+        const { error: localCancelError } = await admin.from("subscriptions")
+          .update({ status: "canceled", cancel_at_period_end: true }).eq("id", subscription.id);
+        if (localCancelError) console.error("cancel-access: local cancel after refund not saved", { subscriptionId: subscription.id });
         return jsonResponse(request, { canceled: true, mode: "refunded", amount: outcome.amount, currency: outcome.currency });
       }
     }

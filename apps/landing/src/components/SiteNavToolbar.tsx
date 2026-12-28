@@ -5,10 +5,14 @@ import { LOCALES } from "../i18n/translations";
 import { openAccountModal } from "../lib/accountModal";
 import { supabase } from "../lib/supabaseClient";
 import { loadAccessStatus, signOut } from "../services/checkout";
-import { Icon } from "./Icon";
+import { nextTheme, useTheme, type ThemePreference } from "../lib/theme";
+import { Icon, type IconName } from "./Icon";
+
+const THEME_ICONS: Record<ThemePreference, IconName> = { system: "circleHalf", light: "sunFill", dark: "moon" };
 
 export function SiteNavToolbar() {
   const { t, locale, setLocale } = useI18n();
+  const [theme, cycleTheme] = useTheme();
 
   const navItems = useMemo(
     () => [
@@ -22,7 +26,8 @@ export function SiteNavToolbar() {
     [t],
   );
 
-  const [activeId, setActiveId] = useState(navItems[0]!.id);
+  // Legal pages have no #hero: nothing is marked as the current section there.
+  const [activeId, setActiveId] = useState(() => (document.getElementById("hero") ? navItems[0]!.id : ""));
   const [signedIn, setSignedIn] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activePlanName, setActivePlanName] = useState<string | null>(null);
@@ -109,6 +114,15 @@ export function SiteNavToolbar() {
           onClick={() => setMobileOpen((value) => !value)}
         >
           <Icon name={mobileOpen ? "xLg" : "list"} />
+        </button>
+        <button
+          type="button"
+          className="qts-site-toolbar-theme"
+          onClick={cycleTheme}
+          aria-label={t.meta.themeToggle(t.meta.themeNames[theme], t.meta.themeNames[nextTheme(theme)])}
+          title={t.meta.themeToggle(t.meta.themeNames[theme], t.meta.themeNames[nextTheme(theme)])}
+        >
+          <Icon name={THEME_ICONS[theme]} />
         </button>
         <div className="qts-site-toolbar-locales" role="group" aria-label={t.meta.languageSelector}>
           {LOCALES.map((option) => (

@@ -2,6 +2,65 @@
 
 As ferramentas aparecem em **Tools** na barra e podem ser ativadas ou ocultadas em **Configurações → Barra e aparência**.
 
+## Como o menu Tools está organizado (1.4.57)
+
+Pedido do founder (2026-12-28): a extensão tinha ferramentas demais à vista e isso complicava o uso.
+Nenhuma ferramenta foi removida; o menu só passou a mostrar primeiro o que se usa todo dia.
+
+- **Essenciais** (sempre aberta): Notas, Status do teste, Relatório, Gravador de Passos, Auto
+  preenchimento, Simular HTTP, Monitor de endpoint e Monitor de erros. Print e Gravação continuam
+  como botões fixos na barra (no celular, dentro do Tools).
+- **Avançado** (recolhido, um clique abre): as seções Evidências e relatórios, Inspeção e rede,
+  Dados e formulários, Visual e layout e Ambiente com todas as outras ferramentas. O navegador
+  lembra se você deixou aberto (`qtsToolsMenuAdvancedOpenV1` em `chrome.storage.local`).
+- A busca procura em todas as ferramentas, inclusive nas avançadas. Atalhos fixados, atalhos de
+  teclado e o tour chegam a qualquer ferramenta mesmo com o Avançado fechado.
+- Teclado: setas, Home e End andam pelo menu; Esc fecha só a camada de cima (submenu de Formas,
+  depois o Tools) e devolve o foco ao botão que abriu. Clique fora da barra também fecha.
+- O sino de notificações só aparece quando há algo nele (erro HTTP, novidades, boas-vindas).
+- Migração: é só exibição. `enabledTools`, `pinnedTools` e a ordem manual de quem já usa a extensão
+  não mudam, e não houve mudança de `schemaVersion`.
+
+## Visual e avisos (1.4.57)
+
+- Cores padrão alinhadas à Landing: marinho `#0A1428` / `#162033` no escuro, branco no claro,
+  azul da marca `#1F6DAB` (claro) / `#4C9BE8` (escuro) como cor de ação. A família "Azul" de
+  Configurações passou a usar esses dois tons; as outras famílias e o tema claro/escuro continuam
+  funcionando como antes. Verde, vermelho, laranja e roxo ficam só para Pass, Fail, Bloqueado e
+  Limitação. Texto de interface com mínimo de 12-13px, sem caixa alta decorativa.
+- Avisos (toasts) da barra: um único helper em `toolbar.js`,
+  `showQaToast(mensagem, tom = "info", { actionLabel, onAction, duration })`, com tom `info`,
+  `success`, `warning` ou `error`. Cartões de até 360px no canto inferior direito (esquerdo se o
+  painel lateral estiver à direita, acima da barra se ela estiver embaixo, largura total no
+  celular), no máximo 3 na tela, mensagens iguais se juntam, somem em 4s (erros ficam até fechar),
+  pausam com mouse ou foco, `role="status"` com `aria-live="polite"` (erro usa `role="alert"`) e
+  nunca pegam o foco. Configurações e popup continuam com mensagens no próprio formulário.
+
+## Primeiro acesso (1.4.57)
+
+1. **Entrar**: a instalação abre o site de demonstração; sem login, a barra leva para Minha conta.
+2. **Perfil e onde a barra aparece**: depois do login, a janela "Como você usa o QA Toolbar?"
+   (Passo 2 de 3) pergunta o perfil e se a barra deve aparecer só nos sites salvos (padrão) ou em
+   todos os sites (usa a opção de escopo que já existia; nenhuma permissão nova).
+3. **Tour rápido de 4 balões**: Pass e Fail, Print, menu Tools e Relatório. Só começa depois que a
+   janela do passo 2 fecha (antes os dois abriam juntos e a janela cobria o tour). Pular não abre o
+   tour de Configurações. O tutorial completo continua em **Configurações → Tutorial**.
+
+Para usar no seu próprio site: abra a página, clique no ícone da extensão e, em **Este site é:**,
+escolha **STAGE**, **PROD**, **QA** ou **+ Outro nome**. Um clique salva o host inteiro (com porta,
+ex.: `localhost:3000`) como aquele ambiente e recarrega a aba. Sem produto, ele é criado com o nome
+do site (`stg.loja.com` vira o produto `loja.com`, para STAGE e PROD do mesmo site ficarem juntos).
+Se o site já está salvo, o popup mostra "Já salvo como PROD" e outro clique troca o ambiente.
+Produto, ambientes múltiplos, regra de correspondência e exibição ficam em **Avançado**. O produto
+de demonstração (Toolbar / Sandbox / Sandbox, ambiente STAGE) nunca vem selecionado e o ambiente
+de demonstração não aparece na lista. Workspaces criados antes desta mudança mantêm o ambiente de
+demonstração com o nome QA quando uma URL do usuário usa esse ambiente ou já existe um STAGE próprio.
+
+O **Criar workspace** (Configurações → Workspace) não pergunta mais onde a barra aparece: herda
+a escolha do primeiro acesso (muda em **Barra e aparência**). Endereço de página interna vale para
+o site inteiro; limitar a um caminho fica em **Só uma parte do site?**. Em **Todos os sites**, o
+aviso para criar cliente e produto não aparece.
+
 ## Disponibilidade por plano
 
 Todas as ferramentas desta página são liberadas por plano (não é mais tudo-ou-nada): o item some do

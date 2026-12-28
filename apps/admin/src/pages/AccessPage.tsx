@@ -26,8 +26,16 @@ export function AccessPage() {
 
   async function handleCreate(event: React.FormEvent) {
     event.preventDefault();
+    if (busy) return;
     if (!userId || !planId) {
       setFormError("Selecione o usuário e o plano.");
+      return;
+    }
+    // End of the chosen day in the founder's own timezone (the old "T23:59:59.999Z" ended it at
+    // 20:59 in Brasilia, cutting the last hours of the day the founder picked).
+    const expiresAtIso = expiresAt ? new Date(`${expiresAt}T23:59:59.999`).toISOString() : null;
+    if (expiresAtIso && Date.parse(expiresAtIso) <= Date.now()) {
+      setFormError("A data de expiração já passou. Escolha uma data futura ou deixe vazio para acesso permanente.");
       return;
     }
     setBusy(true);
@@ -37,7 +45,7 @@ export function AccessPage() {
         userId,
         planId,
         source,
-        expiresAt: expiresAt ? new Date(`${expiresAt}T23:59:59.999Z`).toISOString() : null,
+        expiresAt: expiresAtIso,
       });
       setUserId("");
       setPlanId("");
@@ -62,7 +70,7 @@ export function AccessPage() {
 
       <div className="qa-card">
         <h2>Conceder acesso</h2>
-        {formError ? <div className="qa-error">{formError}</div> : null}
+        {formError ? <div className="qa-error" role="alert">{formError}</div> : null}
         <form className="qa-form-row" onSubmit={handleCreate}>
           <select aria-label="Usuário" value={userId} onChange={(event) => setUserId(event.target.value)}>
             <option value="">Selecione o usuário</option>

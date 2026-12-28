@@ -191,6 +191,9 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 // CRUD table, a multi-field form and simulated success/error/network-failure triggers, replacing
 // the earlier dependency on a third-party site (demoqa.com) for onboarding and tutorial captures.
 const TUTORIAL_DEMO_URL = `${DEMO_SITE_URL_PATTERN.replace(/\*$/, "index.html")}?qtsTutorial=1`;
+// First access gets the 3-step quick tour (toolbar.js quickTourSteps); the full tour stays one
+// click away in Settings > Tutorial.
+const QUICK_TOUR_DEMO_URL = `${DEMO_SITE_URL_PATTERN.replace(/\*$/, "index.html")}?qtsTutorial=quick`;
 
 async function ensureDemoWorkspace() {
   const workspace = await getWorkspace();
@@ -198,8 +201,8 @@ async function ensureDemoWorkspace() {
   return saveWorkspace({
     clients: [{ id: DEMO_CLIENT_ID, name: "Toolbar", locked: true }],
     projects: [{ id: DEMO_PROJECT_ID, clientId: DEMO_CLIENT_ID, name: "Sandbox", locked: true }],
-    products: [{ id: DEMO_PRODUCT_ID, projectId: DEMO_PROJECT_ID, name: "STAGE", locked: true }],
-    environments: [{ id: DEMO_ENVIRONMENT_ID, name: "QA", color: "#5b21b6", locked: true }],
+    products: [{ id: DEMO_PRODUCT_ID, projectId: DEMO_PROJECT_ID, name: "Sandbox", locked: true }],
+    environments: [{ id: DEMO_ENVIRONMENT_ID, name: "STAGE", color: "#5b21b6", locked: true }],
     urlBindings: [{ id: DEMO_URL_BINDING_ID, productId: DEMO_PRODUCT_ID, environmentIds: [DEMO_ENVIRONMENT_ID], patterns: [DEMO_SITE_URL_PATTERN], locked: true }],
     // Not locked (unlike the five entities above): nothing in the tour depends on their exact
     // content, they're just here so a fresh install already shows what a filled-in test account /
@@ -223,15 +226,15 @@ async function ensureDemoWorkspace() {
 // site used for tutorial captures) so the toolbar has something real to mount on, then opens that
 // demo page in a new tab for the live tour in toolbar.js to take over. Never overwrites a
 // workspace that already has real data -- if the user already set one up, this just opens the tab.
-// Cliente=Toolbar/Projeto=Sandbox/Produto=STAGE (plus the QA environment and the URL binding that
+// Cliente=Toolbar/Projeto=Sandbox/Produto=Sandbox (plus the STAGE environment and the URL binding that
 // actually makes the toolbar mount on the demo site) use fixed ids and
 // preferences.demoWorkspaceSeeded so normalizeWorkspace (storage.js) locks them permanently --
 // see the comment there for why all four have to survive together, not just the first three.
-async function seedDemoWorkspaceAndOpenTour(stepKey, reuseTabId) {
+async function seedDemoWorkspaceAndOpenTour(stepKey, reuseTabId, { quick = false } = {}) {
   await ensureDemoWorkspace();
   // "Tentar" (options.js Tutorial panel / video dialog) passes the specific step so the tour jumps
   // straight there instead of starting from the first one -- toolbar.js reads it back off the URL.
-  const url = stepKey ? `${TUTORIAL_DEMO_URL}&qtsTutorialStep=${encodeURIComponent(stepKey)}` : TUTORIAL_DEMO_URL;
+  const url = quick ? QUICK_TOUR_DEMO_URL : stepKey ? `${TUTORIAL_DEMO_URL}&qtsTutorialStep=${encodeURIComponent(stepKey)}` : TUTORIAL_DEMO_URL;
   if (reuseTabId) {
     try { await chrome.tabs.update(reuseTabId, { url, active: true }); return; } catch {}
   }
@@ -242,8 +245,11 @@ async function startPendingFirstAccessTour() {
   const current = await chrome.storage.local.get(STORAGE_KEYS.uiState);
   const uiState = current[STORAGE_KEYS.uiState] || {};
   if (uiState.pendingFirstAccessTour !== true) return false;
-  const reuseTabId = Number.isInteger(uiState.pendingFirstAccessTabId)
-    && Number(uiState.pendingFirstAccessReuseUntil) > Date.now() ? uiState.pendingFirstAccessTabId : undefined;
+  // The install tab is reused while it is still on the demo site, even after the 30 s window: a
+  // user who took longer to sign in used to get a second demo tab next to the first.
+  const installTab = Number.isInteger(uiState.pendingFirstAccessTabId) ? await chrome.tabs.get(uiState.pendingFirstAccessTabId).catch(() => null) : null;
+  const installTabOnDemo = Boolean(installTab?.url?.startsWith(DEMO_SITE_URL_PATTERN.replace(/\*$/, "")));
+  const reuseTabId = installTab && (installTabOnDemo || Number(uiState.pendingFirstAccessReuseUntil) > Date.now()) ? installTab.id : undefined;
   await chrome.storage.local.set({
     [STORAGE_KEYS.uiState]: {
       ...uiState,
@@ -253,7 +259,7 @@ async function startPendingFirstAccessTour() {
       firstAccessTourStartedAt: new Date().toISOString(),
     },
   });
-  await seedDemoWorkspaceAndOpenTour(undefined, reuseTabId);
+  await seedDemoWorkspaceAndOpenTour(undefined, reuseTabId, { quick: true });
   return true;
 }
 
@@ -263,7 +269,7 @@ chrome.runtime.onInstalled.addListener((details) => {
     // Open the public tutorial target immediately, even before authentication. Once a session is
     // handed off by the landing page (or the user signs in through options), the one-shot flag
     // below seeds the demo workspace and opens the authenticated live tour.
-    void ensureDemoWorkspace().then(() => applyContentScriptRegistration({ forceAccess: true })).then(() => chrome.tabs.create({ url: TUTORIAL_DEMO_URL })).then(async (installTab) => {
+    void ensureDemoWorkspace().then(() => applyContentScriptRegistration({ forceAccess: true })).then(() => chrome.tabs.create({ url: QUICK_TOUR_DEMO_URL })).then(async (installTab) => {
       const current = await chrome.storage.local.get(STORAGE_KEYS.uiState);
       const uiState = current[STORAGE_KEYS.uiState] || {};
       await chrome.storage.local.set({
@@ -305,6 +311,15 @@ chrome.runtime.onInstalled.addListener((details) => {
       chrome.action.setTitle({ title: `QA Toolbar Sandbox ${chrome.runtime.getManifest().version} - veja o que mudou` }),
     ]));
   }
+});
+// The release-notes "NEW" badge is cleared here, not in the toolbar: content scripts have no
+// chrome.action, so the toolbar's own clear call always threw and the badge stayed forever. The
+// toolbar (dismissReleaseNote) removes pendingReleaseNote from storage; that is the signal.
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  const change = changes[STORAGE_KEYS.uiState];
+  if (areaName !== "local" || !change?.oldValue?.pendingReleaseNote || change.newValue?.pendingReleaseNote) return;
+  void chrome.action.setBadgeText({ text: "" });
+  void chrome.action.setTitle({ title: chrome.runtime.getManifest().action?.default_title || "QA Toolbar Sandbox" });
 });
 chrome.runtime.onStartup.addListener(() => { void applyContentScriptRegistration({ forceAccess: true }); setupContextMenus(); void chrome.storage.local.remove(RECORDER_STATE_KEY); });
 
@@ -406,6 +421,17 @@ chrome.runtime.onInstalled.addListener(() => { void sweepMobileEmulationRules();
 onStorageChanged((changes) => {
   if (changes[STORAGE_KEYS.workspace] || changes[STORAGE_KEYS.siteScope]) void applyContentScriptRegistration();
 });
+
+async function focusOrOpenOptionsTab(url) {
+  const base = chrome.runtime.getURL("src/options/options.html");
+  const [existing] = (await chrome.tabs.query({})).filter((tab) => tab.url?.startsWith(base));
+  if (!existing?.id) {
+    await chrome.tabs.create({ url });
+    return;
+  }
+  await chrome.tabs.update(existing.id, { url, active: true });
+  await chrome.windows.update(existing.windowId, { focused: true });
+}
 
 function isOwnOptionsPage(sender) {
   if (sender?.id !== chrome.runtime.id || typeof sender.url !== "string") return false;
@@ -727,7 +753,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         query.set("settingsTour", "1");
         query.set("trustedHandoff", "toolbar");
       }
-      chrome.tabs.create({ url: chrome.runtime.getURL(`src/options/options.html?${query.toString()}`) });
+      const url = chrome.runtime.getURL(`src/options/options.html?${query.toString()}`);
+      // "Entrar" (toolbar/popup) reuses an open Settings tab: first access used to stack a third tab.
+      if (message.tab === "account") void focusOrOpenOptionsTab(url).catch(() => chrome.tabs.create({ url }));
+      else chrome.tabs.create({ url });
     }
     else chrome.runtime.openOptionsPage();
     return undefined;
@@ -752,4 +781,6 @@ chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => 
   return true;
 });
 
+// Never fires while manifest action.default_popup is set (the click opens the popup). Kept as the
+// fallback if the popup is ever removed; see B-0020.
 chrome.action.onClicked.addListener(() => { chrome.runtime.openOptionsPage(); });
