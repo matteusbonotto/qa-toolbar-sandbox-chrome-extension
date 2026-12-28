@@ -2328,14 +2328,20 @@ main:focus {
   color: var(--demo-pass);
 }
 
+/* Same as the real bar (toolbar.js #breadcrumb): the environment name is bold text in the bar's own
+   colour after a dimmed "|" separator, not a coloured badge; the bar itself carries the env colour. */
 .qts-demo-env {
-  padding: 2px 8px;
-  border: 2px solid #0f1a2e;
-  border-radius: var(--qts-radius-pill);
-  background: var(--qts-accent);
-  color: #0f1a2e;
-  font-size: 0.6875rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.75rem;
   font-weight: 800;
+}
+
+.qts-demo-env::before {
+  content: "|";
+  font-weight: 400;
+  opacity: 0.55;
 }
 
 .qts-demo-actions {

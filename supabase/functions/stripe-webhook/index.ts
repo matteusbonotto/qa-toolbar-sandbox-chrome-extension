@@ -201,22 +201,44 @@ Deno.serve(async (request) => {
     // A Dispute object has no `customer` field (only `charge`/`payment_intent`), so the generic
     // lookup above always left userId null here and a chargeback revoked nothing (security audit
     // 2026-10-22). Resolve the customer through the disputed charge.
-    if (event.type === "charge.dispute.created" && !userId) {
-      const chargeRef = (object as { charge?: unknown }).charge;
-      const chargeId = typeof chargeRef === "string" ? chargeRef : (chargeRef as { id?: string } | null)?.id;
+    const isDispute = event.type === "charge.dispute.created" || event.type === "charge.dispute.closed";
+    const dispute = isDispute ? event.data.object as Stripe.Dispute : null;
+    if (dispute && !userId) {
+      const chargeId = refId(dispute.charge);
       if (chargeId) {
         const charge = await stripe.charges.retrieve(chargeId);
-        userId = await resolveUserId(typeof charge.customer === "string" ? charge.customer : charge.customer?.id ?? null);
+        userId = await resolveUserId(refId(charge.customer));
       }
     }
-    if (event.type === "charge.dispute.created" && userId) {
-      requireOk(await admin.from("entitlement_grants").update({ revoked_at: new Date().toISOString() })
-        .eq("user_id", userId).eq("source", "subscription").is("revoked_at", null), "dispute revoke");
-      requireOk(await admin.rpc("reverse_referral_points", {
-        referred_user_id_input: userId,
-        provider_reference_input: event.id,
-        reason_input: "charge_dispute",
-      }), "reverse_referral_points");
+    if (dispute && userId) {
+      // record_stripe_dispute revokes subscription grants while the dispute is open or lost, and
+      // sync_stripe_subscription refuses to re-grant them until it is won (B-0006).
+      const { data: blocked } = requireOk(await admin.rpc("record_stripe_dispute", {
+        target_user_id: userId,
+        dispute_id: dispute.id,
+        charge_id: refId(dispute.charge),
+        dispute_status: dispute.status,
+        dispute_reason: dispute.reason ?? null,
+        dispute_amount_minor: dispute.amount ?? null,
+        dispute_currency: dispute.currency ?? null,
+        provider_event_created: event.created,
+      }), "record_stripe_dispute");
+      if (event.type === "charge.dispute.created") {
+        requireOk(await admin.rpc("reverse_referral_points", {
+          referred_user_id_input: userId,
+          provider_reference_input: event.id,
+          reason_input: "charge_dispute",
+        }), "reverse_referral_points");
+      }
+      // Dispute won: restore access now through the normal sync instead of waiting for the next
+      // subscription/invoice event. The sync itself still refuses if another dispute is open.
+      if (event.type === "charge.dispute.closed" && blocked === false) {
+        const { data: rows } = requireOk(await admin.from("subscriptions").select("provider_subscription_id")
+          .eq("user_id", userId).in("status", ["trialing", "active", "past_due"]), "dispute subscriptions lookup");
+        for (const row of rows ?? []) {
+          await synchronizeSubscription(await stripe.subscriptions.retrieve(row.provider_subscription_id), event.created);
+        }
+      }
     }
     if (event.type === "charge.refunded" && userId && Number(object.amount_refunded ?? 0) > 0) {
       requireOk(await admin.rpc("reverse_referral_points", {

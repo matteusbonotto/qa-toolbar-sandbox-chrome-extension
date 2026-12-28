@@ -40,7 +40,7 @@ import {
 import { emailDomainAllowed, formatAllowedDomains } from "../lib/voucherDomains";
 import { useI18n } from "../i18n/I18nProvider";
 import { SegmentedControl } from "../components/SegmentedControl";
-import { OPEN_ACCOUNT_MODAL_EVENT } from "../lib/accountModal";
+import { ACCOUNT_MODAL_HASH, OPEN_ACCOUNT_MODAL_EVENT } from "../lib/accountModal";
 import { CURRENCIES, preferredCurrency, savePreferredCurrency, type Currency } from "../lib/currency";
 
 const voucherPattern = /^[A-Z0-9-]{6,64}$/;
@@ -222,6 +222,11 @@ export function PricingSection() {
       setAuthModalOpen(true);
     };
     window.addEventListener(OPEN_ACCOUNT_MODAL_EVENT, openFromNavigation);
+    if (window.location.hash === ACCOUNT_MODAL_HASH) {
+      // Arrived from "Entrar" on another page: drop the hash so a reload doesn't reopen the modal.
+      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+      openFromNavigation();
+    }
     return () => window.removeEventListener(OPEN_ACCOUNT_MODAL_EVENT, openFromNavigation);
   }, []);
 
