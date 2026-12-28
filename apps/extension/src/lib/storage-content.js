@@ -468,7 +468,7 @@
     if (source.preferences?.demoWorkspaceSeeded === true) {
       ensureLockedEntity(clients, DEMO_CLIENT_ID, { name: "Toolbar" });
       ensureLockedEntity(projects, DEMO_PROJECT_ID, { name: "Sandbox", clientId: DEMO_CLIENT_ID });
-      ensureLockedEntity(products, DEMO_PRODUCT_ID, { name: "STAGE", projectId: DEMO_PROJECT_ID });
+      ensureLockedEntity(products, DEMO_PRODUCT_ID, { name: "Sandbox", projectId: DEMO_PROJECT_ID });
     }
     const environments = (Array.isArray(source.environments) ? source.environments : []).map((item, index) => {
       const rawColor = text(item?.color ?? item?.backgroundColor, 7);
@@ -485,6 +485,14 @@
     const urlBindings = normalizeUrlBindings(source, products, environments);
     if (source.preferences?.demoWorkspaceSeeded === true) {
       ensureLockedEntity(urlBindings, DEMO_URL_BINDING_ID, { patterns: [DEMO_SITE_URL_PATTERN, LEGACY_DEMO_SITE_URL_PATTERN], productId: DEMO_PRODUCT_ID, environmentIds: [DEMO_ENVIRONMENT_ID], primaryUrl: "" });
+      // Demo renamed 2026-12-28 (product "STAGE" + environment "QA" taught that a product is an
+      // environment): product "Sandbox", environment "STAGE". A workspace seeded earlier keeps "QA"
+      // while one of its own URLs uses the demo environment or it already has its own "STAGE", so
+      // nothing the user saved changes meaning and no two environments share a name.
+      const demoEnvironment = environments.find((item) => item.id === DEMO_ENVIRONMENT_ID);
+      const keepLegacyName = urlBindings.some((binding) => binding.id !== DEMO_URL_BINDING_ID && binding.environmentIds.includes(DEMO_ENVIRONMENT_ID))
+        || environments.some((item) => item !== demoEnvironment && item.name.trim().toUpperCase() === "STAGE");
+      demoEnvironment.name = keepLegacyName ? "QA" : "STAGE";
     }
     const copy = (key) =>
       (Array.isArray(source[key]) ? source[key] : []).map((item, index) => ({

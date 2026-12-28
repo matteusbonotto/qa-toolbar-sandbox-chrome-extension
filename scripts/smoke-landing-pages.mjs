@@ -79,8 +79,10 @@ async function mockVoucherBackend(context, { onCheckout, accessFailsAfterGrant =
   await context.route(`${supabaseOrigin}/rest/v1/**`, (route) => {
     if (route.request().url().includes("/stripe_prices")) {
       return json(route, ["regression-runner", "root-cause-analyst", "release-manager"].flatMap((key, index) => [
-        { billing_cycle: "monthly", amount_minor: 1900 + index * 1000, currency: "brl", plans: { key } },
-        { billing_cycle: "yearly", amount_minor: 18000 + index * 9000, currency: "brl", plans: { key } },
+        { billing_cycle: "monthly", amount_minor: [1900, 3900, 6900][index], currency: "brl",
+          currency_amounts: { usd: [500, 900, 1500][index], eur: [500, 900, 1500][index] }, plans: { key } },
+        { billing_cycle: "yearly", amount_minor: [18200, 37400, 66200][index], currency: "brl",
+          currency_amounts: { usd: [4800, 8600, 14400][index], eur: [4800, 8600, 14400][index] }, plans: { key } },
       ]));
     }
     return json(route, []);
@@ -130,10 +132,27 @@ async function horizontalOverflow(page) {
 
 async function smokeVoucherFeedbackAndResume(browserInstance) {
   // 1) Guest: invalid code, then a valid domain-restricted voucher with its action inside the preview.
-  const guest = await browserInstance.newContext({ viewport: { width: 1280, height: 900 } });
+  // pt-PT: Portuguese copy (assertions below) with a eurozone region, so the default currency is EUR.
+  const guest = await browserInstance.newContext({ viewport: { width: 1280, height: 900 }, locale: "pt-PT" });
   await mockVoucherBackend(guest);
   const guestPage = await guest.newPage();
   await guestPage.goto(`${origin}${basePath}`, { waitUntil: "networkidle" });
+  // Currency (D-0006): a eurozone browser defaults to EUR; the R$ / US$ / EUR selector switches and persists.
+  const currencyRadios = guestPage.locator("#planos [role=radiogroup][aria-label=Moeda] [role=radio]");
+  if (await currencyRadios.count() !== 3) throw new Error("Pricing currency selector must offer R$, US$ and EUR.");
+  const plansText = () => guestPage.locator("#planos .qts-plan-card").nth(1).innerText();
+  if (await currencyRadios.nth(2).getAttribute("aria-checked") !== "true" || !(await plansText()).includes("€")) {
+    throw new Error(`pt-PT browser must default to EUR prices: ${await plansText()}`);
+  }
+  await currencyRadios.nth(2).focus();
+  await currencyRadios.nth(2).press("ArrowLeft");
+  if (!(await plansText()).includes("US$") || await guestPage.evaluate(() => localStorage.getItem("qts:pricing-currency")) !== "usd") {
+    throw new Error("Keyboard selection of USD must change the prices and persist the choice.");
+  }
+  await guestPage.reload({ waitUntil: "networkidle" });
+  if (!(await plansText()).includes("US$")) throw new Error("Saved currency choice must survive a reload.");
+  await currencyRadios.nth(0).click();
+  if (!/R\$\s?19,00/.test(await plansText())) throw new Error(`R$ selection must show the BRL price: ${await plansText()}`);
   await guestPage.locator("#qts-voucher-code").fill("codigo-errado");
   await guestPage.getByRole("button", { name: "Aplicar" }).click();
   const voucherError = guestPage.locator("#qts-voucher-error");
@@ -191,7 +210,7 @@ async function smokeVoucherFeedbackAndResume(browserInstance) {
 
   // 2) Sign-up needing e-mail confirmation, a third tab opening/closing the header modal (M2),
   //    then the confirmation link in a new tab while the original tab stays open (M1).
-  const multi = await browserInstance.newContext({ viewport: { width: 360, height: 800 } });
+  const multi = await browserInstance.newContext({ viewport: { width: 360, height: 800 }, locale: "pt-BR" });
   const checkoutBodies = [];
   await mockVoucherBackend(multi, { onCheckout: (body) => checkoutBodies.push(body) });
   const tabA = await multi.newPage();
@@ -240,7 +259,8 @@ async function smokeVoucherFeedbackAndResume(browserInstance) {
   if (await horizontalOverflow(tabB) > 2) throw new Error("Access panel overflows at 360px.");
   // Give the other tabs time to receive the shared session; none of them may redeem again.
   await tabB.waitForTimeout(2_000);
-  if (checkoutBodies.length !== 1 || checkoutBodies[0]?.voucherCode !== "MBLABS-2026" || checkoutBodies[0]?.planKey !== "regression-runner") {
+  if (checkoutBodies.length !== 1 || checkoutBodies[0]?.voucherCode !== "MBLABS-2026" || checkoutBodies[0]?.planKey !== "regression-runner"
+    || checkoutBodies[0]?.currency !== "brl") {
     throw new Error(`Pending voucher must be redeemed exactly once, by the e-mail link tab (M1): ${JSON.stringify(checkoutBodies)}`);
   }
   for (const [name, tab] of [["original", tabA], ["header-modal", tabC]]) {
@@ -272,7 +292,8 @@ let browser;
 try {
   await waitForPreview();
   browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage();
+  // pt-BR keeps the official-backend price check deterministic (BRL), whatever currencies are seeded.
+  const page = await browser.newPage({ locale: "pt-BR" });
   // Store review status is backed by an optional migration that may not exist in every project
   // used to build/test the static artifact. Mock only this row; pricing and auth continue hitting
   // the official backend so the Pages smoke still detects real integration regressions.
@@ -357,7 +378,8 @@ try {
   await wheelDialog.getByRole("button", { name: "Entrar para participar" }).click();
   await page.getByRole("dialog", { name: "Sua conta" }).waitFor();
   await page.locator(".qts-auth-close").click();
-  if ((await page.locator('.qts-billing-toggle-row [role="radio"][aria-checked="true"]').innerText()).trim() !== "Mensal") {
+  // The row also holds the currency selector (R$ / US$ / €), so read only the billing-cycle radio.
+  if ((await page.locator('.qts-billing-toggle-row [role="radio"]').filter({ hasText: "Mensal" }).getAttribute("aria-checked")) !== "true") {
     throw new Error("Pricing must default to monthly billing; annual billing cannot be preselected.");
   }
   if (!(await page.locator('label[for="qts-voucher-code"]').count())) {

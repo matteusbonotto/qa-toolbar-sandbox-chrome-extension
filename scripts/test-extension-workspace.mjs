@@ -303,7 +303,7 @@ const importWithoutDemo = normalizeWorkspace({
 assert.equal(importWithoutDemo.clients.find((client) => client.id === DEMO_CLIENT_ID)?.name, "Toolbar", "demo client is re-created if an import dropped it");
 assert.equal(importWithoutDemo.clients.find((client) => client.id === DEMO_CLIENT_ID)?.locked, true);
 assert.equal(importWithoutDemo.projects.find((project) => project.id === DEMO_PROJECT_ID)?.name, "Sandbox");
-assert.equal(importWithoutDemo.products.find((product) => product.id === DEMO_PRODUCT_ID)?.name, "STAGE");
+assert.equal(importWithoutDemo.products.find((product) => product.id === DEMO_PRODUCT_ID)?.name, "Sandbox");
 
 // Tampering (renamed, unlocked) is corrected back on the very next normalization pass.
 const tampered = normalizeWorkspace({
@@ -326,7 +326,20 @@ const importDroppedEnvAndBinding = normalizeWorkspace({
   preferences: { demoWorkspaceSeeded: true },
 });
 const demoEnv = importDroppedEnvAndBinding.environments.find((environment) => environment.id === DEMO_ENVIRONMENT_ID);
-assert.equal(demoEnv?.name, "QA", "the QA environment is re-created if an import dropped it");
+assert.equal(demoEnv?.name, "STAGE", "the demo environment is re-created (named STAGE) if an import dropped it");
+assert.equal(importDroppedEnvAndBinding.products.find((product) => product.id === DEMO_PRODUCT_ID)?.name, "Sandbox", "demo product is named Sandbox, not an environment name");
+// Rename 2026-12-28 must not change what an existing user saved: a URL of their own bound to the
+// demo environment, or an own "STAGE" environment, keeps the demo environment named QA.
+const demoEnvUsedByUser = normalizeWorkspace({
+  ...importDroppedEnvAndBinding,
+  clients: [...importDroppedEnvAndBinding.clients, { id: "client-own", name: "Own" }],
+  projects: [...importDroppedEnvAndBinding.projects, { id: "project-own", clientId: "client-own", name: "Own" }],
+  products: [...importDroppedEnvAndBinding.products, { id: "product-own", projectId: "project-own", name: "Own" }],
+  urlBindings: [...importDroppedEnvAndBinding.urlBindings, { id: "binding-own", productId: "product-own", environmentIds: [DEMO_ENVIRONMENT_ID], patterns: ["https://own.example/*"] }],
+});
+assert.equal(demoEnvUsedByUser.environments.find((environment) => environment.id === DEMO_ENVIRONMENT_ID)?.name, "QA", "demo environment keeps QA while a user URL uses it");
+const ownStage = normalizeWorkspace({ ...importDroppedEnvAndBinding, environments: [...importDroppedEnvAndBinding.environments, { id: "env-own-stage", name: "stage" }] });
+assert.equal(ownStage.environments.find((environment) => environment.id === DEMO_ENVIRONMENT_ID)?.name, "QA", "demo environment keeps QA when the user already has a STAGE");
 const demoBinding = importDroppedEnvAndBinding.urlBindings.find((binding) => binding.id === DEMO_URL_BINDING_ID);
 assert.deepEqual(demoBinding?.patterns, [DEMO_SITE_URL_PATTERN, LEGACY_DEMO_SITE_URL_PATTERN], "the demo site URL binding is re-created if an import dropped it");
 // Hosting moved to Firebase (2026-10-22): a workspace saved with the GitHub Pages demo pattern only

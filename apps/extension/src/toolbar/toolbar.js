@@ -621,6 +621,23 @@ const TOOLS_MENU_SYNONYMS = {
   pixelPerfectMenuItem: "regua design figma medir",
 };
 
+// Enter opens the best match, not the first one in menu order: "erro" used to open Simular HTTP
+// (synonym hit, listed first) instead of Monitor de erros (name hit). Name beats synonym; within
+// the name, exact > prefix of a word > anywhere. Ties keep menu order.
+function bestToolsMenuMatch() {
+  const root = state.shadowRoot;
+  const query = toolsMenuSearchText(root?.getElementById("toolsSearch")?.value);
+  const visible = [...(root?.querySelectorAll(".qts-tools-group:not([hidden]) .qts-tools-group-body > button:not(.isPreferenceHidden):not(.isSearchHidden)") || [])];
+  if (!query) return visible[0] || null;
+  const score = (item) => {
+    const name = toolsMenuSearchText(item.textContent);
+    if (name === query) return 3;
+    if (name.split(/[\s/]+/).some((word) => word.startsWith(query))) return 2;
+    return name.includes(query) ? 1 : 0;
+  };
+  return visible.reduce((best, item) => (!best || score(item) > score(best) ? item : best), null);
+}
+
 function toolsMenuSearchText(value) {
   return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 }
@@ -1108,7 +1125,20 @@ function buildShadowHost() {
         -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 0a8 8 0 1 0 0 16A8 8 0 0 0 8 0Zm0 1.5c.69 0 1.58 1.45 1.94 4.044H6.06C6.42 2.95 7.31 1.5 8 1.5ZM1.5 8c0-.323.024-.64.07-.95h3.37A15.7 15.7 0 0 0 4.9 8c0 .323.014.64.04.95H1.57A6.6 6.6 0 0 1 1.5 8Zm4.52 0c0-.326.015-.644.044-.95h3.872c.029.306.044.624.044.95 0 .326-.015.644-.044.95H6.064A10.5 10.5 0 0 1 6.02 8Zm5.04-.95h3.37c.046.31.07.627.07.95 0 .323-.024.64-.07.95h-3.37c.026-.31.04-.627.04-.95 0-.323-.014-.64-.04-.95ZM2.146 10.456H5.1c.15.866.38 1.676.67 2.386a6.5 6.5 0 0 1-3.624-2.386Zm3.914 0h3.88C9.58 13.05 8.69 14.5 8 14.5c-.69 0-1.58-1.45-1.94-4.044Z'/%3E%3C/svg%3E") center/contain no-repeat;
         mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 0a8 8 0 1 0 0 16A8 8 0 0 0 8 0Zm0 1.5c.69 0 1.58 1.45 1.94 4.044H6.06C6.42 2.95 7.31 1.5 8 1.5ZM1.5 8c0-.323.024-.64.07-.95h3.37A15.7 15.7 0 0 0 4.9 8c0 .323.014.64.04.95H1.57A6.6 6.6 0 0 1 1.5 8Zm4.52 0c0-.326.015-.644.044-.95h3.872c.029.306.044.624.044.95 0 .326-.015.644-.044.95H6.064A10.5 10.5 0 0 1 6.02 8Zm5.04-.95h3.37c.046.31.07.627.07.95 0 .323-.024.64-.07.95h-3.37c.026-.31.04-.627.04-.95 0-.323-.014-.64-.04-.95ZM2.146 10.456H5.1c.15.866.38 1.676.67 2.386a6.5 6.5 0 0 1-3.624-2.386Zm3.914 0h3.88C9.58 13.05 8.69 14.5 8 14.5c-.69 0-1.58-1.45-1.94-4.044Z'/%3E%3C/svg%3E") center/contain no-repeat;
       }
-      .qts-test-environment-badge { padding: 4px 8px; border-radius: 999px; background: #0d182b; color: #4c9be8; border: 2px solid #4c9be8; font-size: 12px; letter-spacing: .06em; }
+      .qts-test-environment-badge { flex: none; padding: 4px 8px; border-radius: 999px; background: #0d182b; color: #4c9be8; border: 2px solid #4c9be8; font-size: 12px; letter-spacing: .06em; }
+      /* Narrow bar (200% zoom, small windows): #left shrinks first, but its content used to keep
+         painting past it, so the TESTE badge sat over the Pass button and the breadcrumb collapsed
+         to nothing. #left now clips, the URL pill goes first (the globe button still shows it), and
+         inside the breadcrumb the environment name never shrinks: the other crumbs give way. */
+      #left { overflow: hidden; }
+      #breadcrumb > :last-child { flex: none; }
+      @media (max-width: 1000px) {
+        #currentUrl { display: none; }
+        #textStack { flex: 0 1 auto; }
+        #breadcrumb { flex-shrink: 1; min-width: 0; max-width: none; }
+        #breadcrumb > :not(:last-child) { min-width: 0; overflow: hidden; flex-shrink: 1; }
+        .qts-test-environment-badge { padding: 2px 6px; font-size: 11px; }
+      }
       button {
         all: unset; box-sizing: border-box; cursor: pointer; height: 24px; padding: 0 9px;
         display: inline-flex; align-items: center; gap: 5px; border-radius: 7px;
@@ -1416,8 +1446,8 @@ function buildShadowHost() {
         <button id="recordStopButton" class="iconOnly isHidden" type="button" title="${escapeHtml(t.recordStop)}">${ICON("recordStop")}</button>
         <span id="recordTimer" class="isHidden">00:00</span>
         <div id="extraPinnedTools" aria-label="Atalhos fixados personalizados"></div>
-        <button id="blurQuickButton" class="iconOnly" type="button" aria-pressed="false" title="${escapeHtml(t.blurElementsMenuLabel || "Borrar elementos")}">${ICON("eyeSlash")}</button>
-        <button id="holofoteQuickButton" class="iconOnly" type="button" aria-pressed="false" title="${escapeHtml(t.holofoteMenuLabel || "Modo Holofote")}">${ICON("lightbulb")}</button>
+        <button id="blurQuickButton" class="iconOnly" type="button" aria-pressed="false" title="${escapeHtml(translateQaSurfaceText(TOOLS_MENU_LABELS.blurElements))}">${ICON("eyeSlash")}</button>
+        <button id="holofoteQuickButton" class="iconOnly" type="button" aria-pressed="false" title="${escapeHtml(translateQaSurfaceText(TOOLS_MENU_LABELS.holofote))}">${ICON("lightbulb")}</button>
         <div id="macroRecordingBar" class="isHidden">
           <button id="macroRecHistoryButton" type="button" title="Ver ações gravadas">${ICON("dot")} <span id="macroStepCount">0</span></button>
           <button id="macroRecPauseButton" class="iconOnly" type="button" title="Pausar gravação">${ICON("pause")}</button>
@@ -1632,11 +1662,8 @@ function buildShadowHost() {
   shadow.getElementById("statusMenuItem").addEventListener("click", () => { openTestStatusModal(); closeToolsMenu(); });
   shadow.getElementById("testSessionMenuItem").addEventListener("click", () => {
     if (state.testSession) { finishTestSession(); return; }
-    // The menu item used to start the timer on a single click, with no way to back out.
-    const itemId = window.prompt(translateQaSurfaceText("Iniciar sessão de teste. ID do item em teste (ex.: 47257, opcional). Cancelar não inicia."), "");
-    if (itemId === null) return;
-    startTestSession();
-    if (state.testSession && itemId.trim()) state.testSession.context = { ...state.testSession.context, itemId: itemId.trim().slice(0, 40) };
+    closeToolsMenu();
+    openTestSessionStartModal();
   });
   shadow.getElementById("testSessionInfoButton").addEventListener("click", () => {
     if (state.testSession) showQaToast(`${state.t.testSessionActiveTitle} · ${formatElapsed(Date.now() - state.testSession.startedAt)}`);
@@ -1685,7 +1712,7 @@ function buildShadowHost() {
     if (event.key === "Escape" && toolsSearch.value) { event.preventDefault(); event.stopPropagation(); resetToolsMenuSearch(); }
     if (event.key === "Enter") {
       event.preventDefault();
-      shadow.querySelector(".qts-tools-group:not([hidden]) .qts-tools-group-body > button:not(.isPreferenceHidden):not(.isSearchHidden)")?.click();
+      bestToolsMenuMatch()?.click();
     }
   });
   void applyStoredToolsMenuCollapse();
@@ -1847,9 +1874,20 @@ function handleToolbarEscape(event) {
     trigger?.focus({ preventScroll: true });
     return;
   }
+  // Any open panel closes on Esc, wherever focus is (the page, BODY, the panel): it used to need
+  // focus inside the panel and outside fields, so keyboard users got stuck. Typed work is never
+  // discarded by one key: Esc in a text field inside the panel only leaves the field (focus goes
+  // to the panel heading); the next Esc closes.
   const backdrop = root.getElementById("drawerBackdrop");
-  if (backdrop && (backdrop.classList.contains("isModal") || (backdrop.contains(root.activeElement) && !editableTypingTarget(root.activeElement)))) {
+  if (backdrop && !state.detachedToolKey) {
     event.stopPropagation();
+    const field = editableTypingTarget(root.activeElement);
+    const typingField = field && backdrop.contains(field) && !(field.matches("input") && /^(checkbox|radio|range|color|button|submit|reset|file)$/i.test(field.type));
+    if (typingField) {
+      const heading = root.getElementById("drawerTitle");
+      if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); } else field.blur();
+      return;
+    }
     closeDrawer();
   }
 }
@@ -1986,7 +2024,6 @@ async function maybeShowTutorialDot() {
 const TOUR_TARGETS = {
   // Quick first-run tour only (not tutorial modules, so the full tour never lists them).
   quickTools: { selector: "#toolsButton" },
-  quickReport: { selector: "#reportBuilderMenuItem", menu: true },
   testStatus: { selector: "#statusMenuItem", menu: true },
   passFail: { selector: "#passButton" },
   notesShapes: { selector: "#notesMenuItem", menu: true },
@@ -2046,8 +2083,9 @@ function quickTourSteps() {
   return [
     byKey.passFail,
     byKey.screenshot,
+    // Reports used to be a 4th step that first showed a "Tools" balloon, repeating step 3; the
+    // Tools step now mentions Reports instead.
     { key: "quickTools", title: t.quickTourToolsTitle, instructions: t.quickTourToolsText, short: t.quickTourToolsShort },
-    { key: "quickReport", title: t.quickTourReportTitle, instructions: t.quickTourReportText, short: t.quickTourReportShort },
   ].filter(Boolean);
 }
 
@@ -2204,7 +2242,7 @@ async function renderTourStep() {
     <p>${escapeHtml(config.menu && tourMenuPhase ? tourOpenToolsInstruction() : module.instructions)}</p>
     <div class="qts-tour-actions">
       <button type="button" class="qts-tour-skip" data-tour-skip>${escapeHtml(t.tourSkip || "Pular tutorial")}</button>
-      <button type="button" class="qts-tour-next" data-tour-done>${escapeHtml(t.tourComplete || "Concluir passo")}</button>
+      <button type="button" class="qts-tour-next" data-tour-done>${escapeHtml(tourQuick ? (tourStepIndex >= tourSteps.length - 1 ? t.tourFinish || "Concluir" : t.tourNext || "Próximo") : t.tourComplete || "Concluir passo")}</button>
     </div>
   `;
   host.appendChild(balloon);
@@ -2248,8 +2286,9 @@ function handleTourInteraction(event) {
     return;
   }
   if (!event.target.closest(config.selector)) return;
-  // Quick tour "Tools" step: the menu itself is the surface, so only lift the dimming.
-  if (module.key === "quickTools") { tourHost()?.querySelector(".qts-tour-spotlight")?.remove(); return; }
+  // Quick tour: trying the real button only lifts the dimming; the balloon stays until "Próximo".
+  // Switching to the panel-context balloon here made step 1 look like it completed by itself.
+  if (tourQuick) { tourHost()?.querySelector(".qts-tour-spotlight")?.remove(); return; }
   // Restore the page immediately while the real action runs. If that action opens a panel,
   // replace the dimming with a small contextual explanation attached to the open surface.
   tourHost()?.querySelectorAll(".qts-tour-spotlight, .qts-tour-balloon").forEach((node) => node.remove());
@@ -2336,6 +2375,8 @@ async function completeCurrentTourStep() {
   // A completed tool must never cover the target for the next step. This also cleans up the
   // full-screen Responsive View and its listeners before showing the achievement card.
   closeCurrentTourSurface();
+  // Quick tour: no trophy per step, only the final card at the end (advanceTourStep shows it).
+  if (tourQuick) { advanceTourStep(); return; }
   playSound("achievement");
   showTourStepDoneCard(module);
 }
@@ -2455,8 +2496,6 @@ async function dismissReleaseNote() {
   delete uiState.pendingReleaseNote;
   uiState.lastSeenReleaseVersion = chrome.runtime.getManifest().version;
   await chrome.storage.local.set({ [STORAGE_KEYS.uiState]: uiState });
-  await chrome.action.setBadgeText({ text: "" });
-  await chrome.action.setTitle({ title: "QA Toolbar Sandbox - abrir configurações" });
   updateHttpErrorSurfaces();
 }
 
@@ -2485,7 +2524,7 @@ function openUsageProfileModal({ firstRun = false } = {}) {
     title: "Como você usa o QA Toolbar?",
     variant: "modal",
     view: "usageProfile",
-    bodyHtml: `${firstRun ? `<p style="margin:0 0 8px;color:var(--qts-panel-muted);font-size:13px;font-weight:700">${escapeHtml(t.onboardingStep)}</p>` : ""}${scopeHtml}<p class="qts-tool-lead">${escapeHtml(translateQaSurfaceText("Escolha um perfil e o menu Tools mostra só o que importa. Você muda isso quando quiser."))}</p>
+    bodyHtml: `${firstRun ? `<p style="margin:0 0 8px;color:var(--qts-panel-muted);font-size:13px;font-weight:700">${escapeHtml(t.onboardingStep)}</p>` : ""}${scopeHtml}<p class="qts-tool-lead">${escapeHtml(translateQaSurfaceText("Escolha um perfil e o menu Ferramentas mostra só o que importa. Você muda isso quando quiser."))}</p>
       <div class="qts-usage-profiles" style="display:grid;gap:8px">
         ${USAGE_PROFILE_COPY.map((profile) => `<button type="button" class="action qts-usage-profile" data-profile="${profile.id}" style="display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;white-space:normal;height:auto;min-height:56px;padding:10px 12px;line-height:1.35"><b>${escapeHtml(translateQaSurfaceText(profile.title))}</b><small style="opacity:.85;font-size:13px;font-weight:400">${escapeHtml(translateQaSurfaceText(profile.text))}</small></button>`).join("")}
         <button type="button" class="action qts-usage-profile" data-profile="custom" style="display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;white-space:normal;height:auto;min-height:56px;padding:10px 12px;line-height:1.35"><b>${escapeHtml(translateQaSurfaceText("Personalizar"))}</b><small style="opacity:.85;font-size:13px;font-weight:400">${escapeHtml(translateQaSurfaceText("Abre a lista de ferramentas para ativar, fixar e criar atalho de cada uma."))}</small></button>
@@ -2748,8 +2787,31 @@ async function recordTestStatus(option) {
 // above - no workspace/backend schema involved.
 // ---------------------------------------------------------------------------
 
-const TEST_SESSION_REPORTS_KEY = "qtsTestSessionReportsV1";
 let testSessionTimer = 0;
+
+// In-toolbar replacement for the old window.prompt (unstyled, outside the toolbar theme, no way to
+// explain what the ID is for). openDrawer's modal variant already traps focus and closes on Esc.
+function openTestSessionStartModal() {
+  const tr = translateQaSurfaceText;
+  openDrawer({
+    title: tr("Iniciar sessão de teste"),
+    variant: "modal",
+    bodyHtml: `<form data-session-start>
+      <label class="qts-field-label">${escapeHtml(tr("ID do item em teste (opcional)"))}<input type="text" data-session-item-id maxlength="40" autocomplete="off" autofocus placeholder="${escapeHtml(tr("ex.: 47257"))}" /></label>
+      <p class="qts-tool-lead">${escapeHtml(tr("O cronômetro começa agora. Status, prints e erros HTTP desta aba entram no resumo ao finalizar."))}</p>
+      <div class="qts-card-actions"><button type="button" class="action" data-session-cancel>${escapeHtml(tr("Cancelar"))}</button><button type="submit" class="action primary">${escapeHtml(tr("Iniciar sessão"))}</button></div>
+    </form>`,
+    onReady: (body) => {
+      body.querySelector("[data-session-cancel]").addEventListener("click", () => closeDrawer());
+      body.querySelector("[data-session-start]").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const itemId = body.querySelector("[data-session-item-id]").value.trim().slice(0, 40);
+        closeDrawer();
+        startTestSession(null, itemId);
+      });
+    },
+  });
+}
 
 function sessionContextSnapshot() {
   const environment = state.environment;
@@ -2788,7 +2850,8 @@ function persistTestSessionRun() {
 // session instead of starting a fresh one - a full page reload/navigation used to silently end
 // whatever was in state.testSession, which was exactly wrong for a QA who needs to click
 // something and land on a new screen mid-analysis.
-function startTestSession(existingRun) {
+// `itemId` goes into context before the first persist, so a reload mid-session keeps it too.
+function startTestSession(existingRun, itemId = "") {
   if (state.testSession) return;
   const restoring = Boolean(existingRun) && existingRun.expiresAt > Date.now();
   state.testSession = restoring
@@ -2802,7 +2865,7 @@ function startTestSession(existingRun) {
       }
     : {
         startedAt: Date.now(),
-        context: sessionContextSnapshot(),
+        context: itemId ? { ...sessionContextSnapshot(), itemId } : sessionContextSnapshot(),
         statusPicks: [],
         evidenceCount: 0,
         stepRecordingIds: [],
@@ -2820,49 +2883,102 @@ function startTestSession(existingRun) {
   closeToolsMenu();
 }
 
+// Everything a session collected, in the shape both the summary and the Report Builder prefill
+// need: every status pick (not only the last one), HTTP errors seen while it ran and the steps
+// recorded during it.
+function testSessionFacts(session) {
+  const startedAt = Number(session.startedAt) || 0;
+  const httpErrors = state.httpErrors.filter((entry) => new Date(entry.capturedAt).getTime() >= startedAt);
+  const picks = Array.isArray(session.statusPicks) ? session.statusPicks : [];
+  const counts = new Map();
+  for (const pick of picks) counts.set(pick.label, (counts.get(pick.label) || 0) + 1);
+  const recordedSteps = (session.stepRecordingIds || [])
+    .map((id) => (state.workspace.stepRecordings || []).find((item) => item.id === id))
+    .filter(Boolean)
+    .flatMap((recording) => recording.steps || []);
+  return {
+    picks,
+    countsLine: [...counts].map(([label, count]) => `${label} ${count}`).join(" · "),
+    lastStatus: picks.at(-1) || null,
+    httpErrors,
+    httpErrorLines: httpErrors.slice(0, 20).map((entry) => `${entry.method || "GET"} ${maskSensitiveUrl(entry.url || "")} -> ${entry.status || 0}`),
+    recordedSteps,
+  };
+}
+
+function testSessionReportPrefill(session, { scenario = "", notes = "", deviceId = "", pickLabels = [] } = {}) {
+  const facts = testSessionFacts(session);
+  const tr = translateQaSurfaceText;
+  const statusLines = facts.picks.map((pick, index) => `${index + 1}. ${pick.label}${pickLabels[index] ? ` - ${pickLabels[index]}` : ""}`);
+  const actual = [
+    notes,
+    statusLines.length ? `${tr("Status registrados")} (${facts.countsLine}):\n${statusLines.join("\n")}` : "",
+    facts.httpErrorLines.length ? `${tr("Erros HTTP vistos")}:\n${facts.httpErrorLines.join("\n")}` : "",
+  ].filter(Boolean).join("\n\n");
+  const status = facts.lastStatus?.status;
+  return {
+    kind: status === "pass" ? "approval" : status === "limitation" ? "limitation" : status === "blocked" ? "blocker" : "bug",
+    title: scenario || (session.context?.itemId ? `Item ${session.context.itemId}` : ""),
+    actual,
+    steps: facts.recordedSteps.map((step, index) => `${index + 1}. ${step.text}`).join("\n"),
+    deviceId,
+    evidenceCount: session.evidenceCount,
+  };
+}
+
 function renderTestSessionSummary(container, session) {
   const t = state.t;
+  const tr = translateQaSurfaceText;
   const durationLabel = formatElapsed(Date.now() - session.startedAt);
-  const httpErrorsDuringSession = state.httpErrors.filter((entry) => entry.capturedAt >= session.startedAt);
-  const lastStatus = session.statusPicks.at(-1);
+  const facts = testSessionFacts(session);
+  const itemId = session.context.itemId || "";
+  const contextLine = [session.context.client, session.context.project, session.context.product, session.context.environment].filter(Boolean).join(" · ") || t.testSessionNoContext;
+  const timeOf = (pick) => new Date(pick.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   container.innerHTML = `
     <div class="qts-card">
-      <p><b>${escapeHtml(t.testSessionScenario)}</b></p>
-      <input type="text" data-session-scenario placeholder="${escapeHtml(t.testSessionScenarioPlaceholder)}" />
-      <p style="margin-top:10px"><b>${escapeHtml(t.testSessionContext)}</b><br>
-        ${[session.context.client, session.context.project, session.context.product, session.context.environment].filter(Boolean).map(escapeHtml).join(" · ") || escapeHtml(t.testSessionNoContext)}
+      ${itemId ? `<p><b>${escapeHtml(tr("Item em teste"))}</b> ${escapeHtml(itemId)}</p>` : ""}
+      <label class="qts-field-label">${escapeHtml(t.testSessionScenario)}<input type="text" data-session-scenario placeholder="${escapeHtml(t.testSessionScenarioPlaceholder)}" /></label>
+      <p><b>${escapeHtml(t.testSessionContext)}</b><br>${escapeHtml(contextLine)}
         <br><small style="word-break:break-all">${escapeHtml(session.context.url)}</small>
       </p>
       <p><b>${escapeHtml(t.testSessionDuration)}</b> ${escapeHtml(durationLabel)}</p>
-      <p><b>${escapeHtml(t.testSessionResult)}</b> ${lastStatus ? escapeHtml(lastStatus.label) : escapeHtml(t.testSessionNoResult)}</p>
+      <p><b>${escapeHtml(t.testSessionResult)}</b> <span data-session-status-counts>${facts.picks.length ? escapeHtml(facts.countsLine) : escapeHtml(t.testSessionNoResult)}</span></p>
+      ${facts.picks.length ? `<ol class="qts-session-picks" data-session-picks style="display:grid;gap:6px;margin:0 0 10px;padding-left:22px">${facts.picks.map((pick, index) => `<li><span style="display:flex;gap:8px;align-items:center"><span style="flex:none;min-width:92px">${escapeHtml(timeOf(pick))} <b>${escapeHtml(pick.label)}</b></span><input type="text" data-session-pick-label="${index}" maxlength="120" aria-label="${escapeHtml(tr("Rótulo do status"))} ${index + 1}" placeholder="${escapeHtml(tr("Rótulo (opcional)"))}" style="min-height:32px;padding:4px 8px" /></span></li>`).join("")}</ol>` : ""}
       <p><b>${escapeHtml(t.testSessionEvidence)}</b> ${session.evidenceCount}</p>
-      <p><b>${escapeHtml(stepsCopy().title)}</b> ${(session.stepRecordingIds || []).filter((id) => (state.workspace.stepRecordings || []).some((item) => item.id === id)).length}</p>
-      <p><b>${escapeHtml(t.testSessionTechnicalContext)}</b> ${httpErrorsDuringSession.length ? `${httpErrorsDuringSession.length} × ${escapeHtml(t.testSessionHttpErrors)}` : escapeHtml(t.testSessionNoErrors)}</p>
+      <p><b>${escapeHtml(stepsCopy().title)}</b> ${facts.recordedSteps.length}</p>
+      <p><b>${escapeHtml(t.testSessionTechnicalContext)}</b> ${facts.httpErrors.length ? `${facts.httpErrors.length} × ${escapeHtml(t.testSessionHttpErrors)}` : escapeHtml(t.testSessionNoErrors)}</p>
+      ${facts.httpErrorLines.length ? `<ul style="margin:0 0 10px;padding-left:22px;font:12px ui-monospace,Consolas,monospace;word-break:break-all">${facts.httpErrorLines.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>` : ""}
       <label class="qts-field-label">${escapeHtml(t.testedDevice)} ${helpBalloon(t.testedDeviceHelp)}<select data-session-device>${workspaceDeviceOptions(session.deviceId || "")}</select></label>
       <label class="qts-field-label">${escapeHtml(t.testSessionNotes)}<textarea data-session-notes rows="3" placeholder="${escapeHtml(t.testSessionNotesPlaceholder)}"></textarea></label>
       <label class="qts-field-label">${escapeHtml(t.testSessionNextSteps)}<textarea data-session-next-steps rows="2" placeholder="${escapeHtml(t.testSessionNextStepsPlaceholder)}"></textarea></label>
       <div class="qts-card-actions">
-        <button type="button" class="action" data-session-save>${escapeHtml(t.testSessionSave)}</button>
         <button type="button" class="action" data-session-copy>${escapeHtml(t.testSessionCopy)}</button>
         <button type="button" class="action" data-session-export>${escapeHtml(t.testSessionExport)}</button>
-        <button type="button" class="action" data-session-report>${escapeHtml(t.reportCreateFromSession)}</button>
+        <button type="button" class="action primary" data-session-report>${escapeHtml(t.reportCreateFromSession)}</button>
       </div>
     </div>
   `;
+  const pickLabels = () => facts.picks.map((_, index) => container.querySelector(`[data-session-pick-label="${index}"]`)?.value.trim() || "");
   const buildSummaryText = () => {
-    const scenario = container.querySelector("[data-session-scenario]").value.trim() || t.testSessionScenarioPlaceholder;
+    // The placeholder ("O que você estava testando?") used to become the title when the field was
+    // left empty: use what the user typed, else the item ID, else no title line at all.
+    const scenario = container.querySelector("[data-session-scenario]").value.trim() || (itemId ? `Item ${itemId}` : "");
     const notes = container.querySelector("[data-session-notes]").value.trim();
     const nextSteps = container.querySelector("[data-session-next-steps]").value.trim();
     const deviceLabel = selectedDeviceLabel(container.querySelector("[data-session-device]").value);
+    const labels = pickLabels();
     return [
-      `# ${scenario}`,
-      `${t.testSessionContext} ${[session.context.client, session.context.project, session.context.product, session.context.environment].filter(Boolean).join(" · ") || t.testSessionNoContext}`,
+      scenario ? `# ${scenario}` : "",
+      itemId && scenario !== `Item ${itemId}` ? `${tr("Item em teste")} ${itemId}` : "",
+      `${t.testSessionContext} ${contextLine}`,
       session.context.url,
       `${t.testSessionDuration} ${durationLabel}`,
-      `${t.testSessionResult} ${lastStatus ? lastStatus.label : t.testSessionNoResult}`,
+      `${t.testSessionResult} ${facts.picks.length ? facts.countsLine : t.testSessionNoResult}`,
+      ...facts.picks.map((pick, index) => `  ${index + 1}. ${timeOf(pick)} ${pick.label}${labels[index] ? ` - ${labels[index]}` : ""}`),
       `${t.testSessionEvidence} ${session.evidenceCount}`,
       deviceLabel ? `${t.testedDevice} ${deviceLabel}` : "",
-      `${t.testSessionTechnicalContext} ${httpErrorsDuringSession.length ? `${httpErrorsDuringSession.length} × ${t.testSessionHttpErrors}` : t.testSessionNoErrors}`,
+      `${t.testSessionTechnicalContext} ${facts.httpErrors.length ? `${facts.httpErrors.length} × ${t.testSessionHttpErrors}` : t.testSessionNoErrors}`,
+      ...facts.httpErrorLines.map((line) => `  ${line}`),
       notes ? `\n${t.testSessionNotes}\n${notes}` : "",
       nextSteps ? `\n${t.testSessionNextSteps}\n${nextSteps}` : "",
     ].filter(Boolean).join("\n");
@@ -2872,43 +2988,17 @@ function renderTestSessionSummary(container, session) {
   });
   container.querySelector("[data-session-export]").addEventListener("click", () => {
     const blob = new Blob([buildSummaryText()], { type: "text/markdown" });
-    triggerBlobDownload(blob, `${buildEvidenceFileBaseName(lastStatus?.status || null)}_sessao.md`);
-  });
-  container.querySelector("[data-session-save]").addEventListener("click", async () => {
-    const stored = await chrome.storage.local.get(TEST_SESSION_REPORTS_KEY);
-    const reports = Array.isArray(stored[TEST_SESSION_REPORTS_KEY]) ? stored[TEST_SESSION_REPORTS_KEY] : [];
-    reports.unshift({
-      scenario: container.querySelector("[data-session-scenario]").value.trim(),
-      context: session.context,
-      startedAt: session.startedAt,
-      finishedAt: Date.now(),
-      result: lastStatus?.status || null,
-      evidenceCount: session.evidenceCount,
-      httpErrorCount: httpErrorsDuringSession.length,
-      notes: container.querySelector("[data-session-notes]").value.trim(),
-      nextSteps: container.querySelector("[data-session-next-steps]").value.trim(),
-      deviceId: container.querySelector("[data-session-device]").value,
-    });
-    await chrome.storage.local.set({ [TEST_SESSION_REPORTS_KEY]: reports.slice(0, 100) });
-    showQaToast(t.testSessionSaved);
+    const filename = `${buildEvidenceFileBaseName(facts.lastStatus?.status || null)}_sessao.md`;
+    triggerBlobDownload(blob, filename);
+    showQaToast(`${tr("Arquivo baixado:")} ${filename}`, "success");
   });
   container.querySelector("[data-session-report]").addEventListener("click", () => {
-    const scenario = container.querySelector("[data-session-scenario]").value.trim();
-    const notes = container.querySelector("[data-session-notes]").value.trim();
-    const recordedSteps = (session.stepRecordingIds || [])
-      .map((id) => (state.workspace.stepRecordings || []).find((item) => item.id === id))
-      .filter(Boolean)
-      .flatMap((recording) => recording.steps || [])
-      .map((step, index) => `${index + 1}. ${step.text}`)
-      .join("\n");
-    openReportBuilder({
-      kind: lastStatus?.status === "pass" ? "approval" : lastStatus?.status === "limitation" ? "limitation" : lastStatus?.status === "blocked" ? "blocker" : "bug",
-      title: scenario,
-      actual: notes,
-      steps: recordedSteps,
+    openReportBuilder(testSessionReportPrefill(session, {
+      scenario: container.querySelector("[data-session-scenario]").value.trim(),
+      notes: container.querySelector("[data-session-notes]").value.trim(),
       deviceId: container.querySelector("[data-session-device]").value,
-      evidenceCount: session.evidenceCount,
-    }, session.context);
+      pickLabels: pickLabels(),
+    }), session.context);
   });
 }
 
@@ -3061,7 +3151,13 @@ function detectBrowserLabel() {
   return ua.slice(0, 40) || "-";
 }
 
-function openReportBuilder(prefill = {}, context = null) {
+function openReportBuilder(prefill = null, context = null) {
+  // Opened from the menu while a Sessão de Teste runs: start from what the session already knows.
+  if (!prefill && state.testSession) {
+    prefill = testSessionReportPrefill(state.testSession);
+    context = context || state.testSession.context;
+  }
+  prefill = prefill || {};
   openDrawer({
     title: state.t.reportBuilderTitle,
     bodyHtml: "",
@@ -3092,7 +3188,7 @@ function renderReportBuilder(container, context, prefill) {
       <label class="qts-field-label">${escapeHtml(t.reportExpected)}<textarea data-report-expected rows="2"></textarea></label>
       <label class="qts-field-label">${escapeHtml(t.reportActual)}<textarea data-report-actual rows="2">${escapeHtml(prefill.actual || "")}</textarea></label>
       <div class="qts-toolbar-row">
-        <label class="qts-field-label">${escapeHtml(t.reportSeverity)}<select data-report-severity>${severities.map((s) => `<option value="${s}">${escapeHtml(severityLabel[s])}</option>`).join("")}</select></label>
+        <label class="qts-field-label">${escapeHtml(t.reportSeverity)}<select data-report-severity><option value="">${escapeHtml(translateQaSurfaceText("Escolha a gravidade"))}</option>${severities.map((s) => `<option value="${s}">${escapeHtml(severityLabel[s])}</option>`).join("")}</select></label>
         <label class="qts-field-label">${escapeHtml(t.reportPriority)}<select data-report-priority>${priorities.map((p) => `<option value="${p}">${escapeHtml(priorityLabel[p])}</option>`).join("")}</select></label>
       </div>
       <label class="qts-field-label">${escapeHtml(t.testedDevice)} ${helpBalloon(t.testedDeviceHelp)}<select data-report-device>${workspaceDeviceOptions(prefill.deviceId || context.deviceId || "")}</select></label>
@@ -3136,7 +3232,7 @@ function renderReportBuilder(container, context, prefill) {
       `# [${kindLabel}] ${values.title || t.reportTitlePlaceholder}`,
       `${t.reportContext} ${contextLine} · ${detectBrowserLabel()} · ${window.innerWidth}×${window.innerHeight}`,
       context.url,
-      `${t.reportSeverity}: ${severityLabel[values.severity]} · ${t.reportPriority}: ${priorityLabel[values.priority]}`,
+      `${values.severity ? `${t.reportSeverity}: ${severityLabel[values.severity]} · ` : ""}${t.reportPriority}: ${priorityLabel[values.priority]}`,
       deviceLabel ? `${t.testedDevice}: ${deviceLabel}` : "",
       mtParticipantsLine(),
       values.tags ? `${t.reportTags}: ${values.tags}` : "",
@@ -3169,7 +3265,7 @@ function renderReportBuilder(container, context, prefill) {
       `*[${kindLabel}] ${values.title || t.reportTitlePlaceholder}*`,
       `${t.reportContext} ${contextLine} · ${detectBrowserLabel()} · ${window.innerWidth}×${window.innerHeight}`,
       context.url,
-      `*${t.reportSeverity}:* ${severityLabel[values.severity]}   *${t.reportPriority}:* ${priorityLabel[values.priority]}`,
+      `${values.severity ? `*${t.reportSeverity}:* ${severityLabel[values.severity]}   ` : ""}*${t.reportPriority}:* ${priorityLabel[values.priority]}`,
       deviceLabel ? `*${t.testedDevice}:* ${deviceLabel}` : "",
       values.tags ? `*${t.reportTags}:* ${values.tags}` : "",
       values.description ? `\n*${t.reportDescription}*\n${values.description}` : "",
@@ -3199,7 +3295,9 @@ function renderReportBuilder(container, context, prefill) {
       showQaToast("Preencha o título e os passos antes de exportar o PDF.", "error");
       return;
     }
-    const sessionItemId = state.testSession?.context?.itemId;
+    // The session is already finished (state.testSession is null) when the report comes from its
+    // summary, so the item ID travels in the context passed to openReportBuilder.
+    const sessionItemId = context.itemId || state.testSession?.context?.itemId;
     const reportWindow = window.open("", "_blank");
     if (!reportWindow) {
       showQaToast(t.reportPdfBlocked || "Permita pop-ups para exportar o PDF.", "error");
@@ -3212,7 +3310,7 @@ function renderReportBuilder(container, context, prefill) {
       kind: kindLabel,
       fallbackTitle: t.reportTitlePlaceholder,
       severity: t.reportSeverity,
-      severityValue: severityLabel[values.severity],
+      severityValue: severityLabel[values.severity] || "-",
       priority: t.reportPriority,
       priorityValue: priorityLabel[values.priority],
       device: t.testedDevice,
@@ -3329,7 +3427,8 @@ const MARKER_KIND_LABEL = { isPass: "Pass", isFail: "Fail", isWarning: "Warning"
 function markerRowLabel(element) {
   if (element.classList.contains("qts-marker")) {
     const kindClass = [...(element.querySelector(".qts-marker-body")?.classList || [])].find((cls) => MARKER_KIND_LABEL[cls]);
-    return `${translateQaSurfaceText("Marcador")} · ${MARKER_KIND_LABEL[kindClass] || "?"}`;
+    const kindLabel = { isWarning: state.t.markerWarning, isQuestion: state.t.markerQuestion }[kindClass] || MARKER_KIND_LABEL[kindClass];
+    return `${translateQaSurfaceText("Marcador")} · ${kindLabel || "?"}`;
   }
   if (element.classList.contains("qts-note")) {
     const text = element.textContent?.trim().slice(0, 30);
@@ -3658,6 +3757,7 @@ function addFloatingTextNote() {
   note.style.top = `${getCurrentHeight() + 24}px`;
   document.body.appendChild(note);
   renderEditingNote(note, "", { ...DEFAULT_NOTE_STYLE });
+  note.querySelector("textarea")?.focus({ preventScroll: true });
   updateClearAllVisibility();
   showQaToast(state.t.noteCreated);
 }
@@ -4106,12 +4206,22 @@ function captureVisibleTabDataUrl() {
 
 async function captureScreenshot(fileSuffix = "") {
   const statusKey = await resolveRecentStatusKeyForCurrentPage();
+  // The "Screenshot salvo" toast below must not end up inside the next screenshot taken right
+  // after: hide the toast stack for the two frames the compositor needs before capturing.
+  const toastStack = state.shadowRoot?.getElementById("qtsToastContainer");
+  if (toastStack) {
+    toastStack.style.visibility = "hidden";
+    await new Promise((resolveFrame) => requestAnimationFrame(() => requestAnimationFrame(resolveFrame)));
+  }
   const dataUrl = await captureVisibleTabDataUrl();
+  if (toastStack) toastStack.style.visibility = "";
   if (!dataUrl) return false;
   const anchor = document.createElement("a");
   anchor.href = dataUrl;
   anchor.download = `${buildEvidenceFileBaseName(statusKey)}${fileSuffix}.png`;
   anchor.click();
+  // The download used to be silent: say it happened and under which name, so it can be found.
+  showQaToast(`${translateQaSurfaceText("Screenshot salvo:")} ${anchor.download}`, "success");
   return true;
 }
 
@@ -4133,9 +4243,9 @@ function ensureDrawerHost() {
 
 function drawerStyles() {
   return `
-    .qts-drawer { --qts-panel:#0a1428; --qts-panel-2:#162033; --qts-panel-text:#e8eef8; --qts-panel-muted:#a9b6ca; --qts-panel-border:#2a3850; --qts-panel-accent:var(--qts-ui-primary, #4c9be8); }
-    :host([data-theme="light"]) .qts-drawer { --qts-panel:#fff; --qts-panel-2:#f1f4f8; --qts-panel-text:#0a1428; --qts-panel-muted:#4a5568; --qts-panel-border:#d5dbe5; --qts-panel-accent:var(--qts-ui-primary, #1f6dab); }
-    @media (prefers-color-scheme: light) { :host([data-theme="system"]) .qts-drawer { --qts-panel:#fff; --qts-panel-2:#f2f4f8; --qts-panel-text:#171a24; --qts-panel-border:#cbd3e2; } }
+    .qts-drawer { --qts-panel:#0a1428; --qts-panel-2:#162033; --qts-panel-text:#e8eef8; --qts-panel-muted:#a9b6ca; --qts-panel-placeholder:#8a98ae; --qts-panel-border:#2a3850; --qts-panel-accent:var(--qts-ui-primary, #4c9be8); }
+    :host([data-theme="light"]) .qts-drawer { --qts-panel:#fff; --qts-panel-2:#f1f4f8; --qts-panel-text:#0a1428; --qts-panel-muted:#4a5568; --qts-panel-placeholder:#5f6b80; --qts-panel-border:#d5dbe5; --qts-panel-accent:var(--qts-ui-primary, #1f6dab); }
+    @media (prefers-color-scheme: light) { :host([data-theme="system"]) .qts-drawer { --qts-panel:#fff; --qts-panel-2:#f2f4f8; --qts-panel-text:#171a24; --qts-panel-muted:#4a5568; --qts-panel-placeholder:#5f6b80; --qts-panel-border:#cbd3e2; } }
     .qts-drawer-backdrop {
       position: fixed; inset: 0; z-index: 2147483647; display: flex; justify-content: flex-end;
       background: rgba(0,0,0,.5); font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -4164,6 +4274,8 @@ function drawerStyles() {
       width: min(920px, 94vw); height: min(760px, 90vh); border-left: 0; border-radius: 16px;
       border: 1px solid #292929; box-shadow: 0 30px 80px rgba(0,0,0,.55);
     }
+    /* A one-field question (start a test session) does not need the 920x760 editor size. */
+    .qts-drawer-backdrop.isModal .qts-drawer:has([data-session-start]) { width: min(460px, 94vw); height: auto; }
     .qts-drawer-backdrop.isDetached {
       width:100vw; height:100vh; height:100dvh; min-width:0; min-height:0; padding:0;
       align-items:stretch; justify-content:stretch; overflow:hidden; background:var(--qts-panel,#0a1428);
@@ -4242,7 +4354,7 @@ function drawerStyles() {
     .qts-drawer-body > *, .qts-card > *, .qts-list-row > * { min-width:0; max-width:100%; }
     .qts-drawer-body :is(h1,h2,h3,h4,p,small,b,label,span) { overflow-wrap:anywhere; }
     .qts-drawer input, .qts-drawer select, .qts-drawer textarea {
-      box-sizing:border-box; width:100%; min-height:40px; padding:8px 10px; border:1px solid var(--qts-panel-border,#2a3850); border-radius:8px; background:var(--qts-panel-2,#162033); color:var(--qts-panel-text,#fff); font:inherit; line-height:1.35;
+      box-sizing:border-box; width:100%; min-height:40px; padding:8px 10px; border:1px solid var(--qts-panel-border,#2a3850); border-radius:8px; background:var(--qts-panel-2,#162033); color:var(--qts-panel-text,#fff); font:inherit; font-weight:400; line-height:1.35;
     }
     .qts-drawer textarea { height:auto; }
     .qts-drawer button { line-height:1.25; }
@@ -4544,7 +4656,10 @@ function drawerStyles() {
     .qts-friendly-section > summary, .qts-field-label { color:var(--qts-panel-text); }
     .qts-list-row span { color:var(--qts-panel-text); }
     .qts-drawer select option { background:var(--qts-panel); color:var(--qts-panel-text); }
-    .qts-drawer input::placeholder, .qts-drawer textarea::placeholder { color:var(--qts-panel-muted); opacity:1; }
+    /* Placeholders inherited the bold label weight and the dark muted gray, so they looked like
+       prefilled values. Normal weight, italic and a lighter tone that still meets 4.5:1 on the
+       field background in both themes. */
+    .qts-drawer input::placeholder, .qts-drawer textarea::placeholder { color:var(--qts-panel-placeholder, #8a98ae); font-weight:400; font-style:italic; opacity:1; }
     .qts-drawer input:focus-visible, .qts-drawer select:focus-visible,
     .qts-drawer textarea:focus-visible, .qts-drawer button:focus-visible {
       outline:3px solid color-mix(in srgb,var(--qts-panel-accent) 42%,transparent); outline-offset:2px;
@@ -4592,7 +4707,7 @@ Object.assign(QA_SURFACE_TRANSLATIONS.es, {
   "Automação": "Automatización",
   "Perfil aplicado. Para mudar, abra Configurações > Ferramentas e atalhos.": "Perfil aplicado. Para cambiarlo, abre Configuración > Herramientas y atajos.",
   "Todas as ferramentas no menu para conhecer cada função.": "Todas las herramientas en el menú para conocer cada función.",
-  "Escolha um perfil e o menu Tools mostra só o que importa. Você muda isso quando quiser.": "Elige un perfil y el menú Tools muestra solo lo que importa. Puedes cambiarlo cuando quieras.",
+  "Escolha um perfil e o menu Ferramentas mostra só o que importa. Você muda isso quando quiser.": "Elige un perfil y el menú Herramientas muestra solo lo que importa. Puedes cambiarlo cuando quieras.",
   "Como você usa o QA Toolbar?": "¿Cómo usas QA Toolbar?",
   "Abre a lista de ferramentas para ativar, fixar e criar atalho de cada uma.": "Abre la lista de herramientas para activar, fijar y crear atajo de cada una.",
   "Explorador": "Explorador",
@@ -4616,7 +4731,7 @@ Object.assign(QA_SURFACE_TRANSLATIONS.en, {
   "Automação": "Automation",
   "Perfil aplicado. Para mudar, abra Configurações > Ferramentas e atalhos.": "Profile applied. To change it, open Settings > Tools and shortcuts.",
   "Todas as ferramentas no menu para conhecer cada função.": "Every tool in the menu so you can get to know each function.",
-  "Escolha um perfil e o menu Tools mostra só o que importa. Você muda isso quando quiser.": "Pick a profile and the Tools menu shows only what matters. You can change it any time.",
+  "Escolha um perfil e o menu Ferramentas mostra só o que importa. Você muda isso quando quiser.": "Pick a profile and the Tools menu shows only what matters. You can change it any time.",
   "Como você usa o QA Toolbar?": "How do you use QA Toolbar?",
   "Abre a lista de ferramentas para ativar, fixar e criar atalho de cada uma.": "Opens the tool list to enable, pin and set a shortcut for each one.",
   "Explorador": "Explorer",
@@ -4773,6 +4888,24 @@ Object.assign(QA_SURFACE_TRANSLATIONS.en, {
   "Falha no servidor ao processar a requisição": "Server failed to process the request",
   "Requisição rejeitada pelo servidor": "Request rejected by the server",
   "Falha ao carregar - servidor não respondeu": "Failed to load - the server did not respond",
+});
+
+// Usability round 2026-12-28: session start modal, session summary, report and tool names.
+Object.assign(QA_SURFACE_TRANSLATIONS.es, {
+  "Iniciar sessão de teste": "Iniciar sesión de prueba", "ID do item em teste (opcional)": "ID del ítem en prueba (opcional)", "ex.: 47257": "ej.: 47257",
+  "O cronômetro começa agora. Status, prints e erros HTTP desta aba entram no resumo ao finalizar.": "El cronómetro empieza ahora. Estados, capturas y errores HTTP de esta pestaña entran en el resumen al finalizar.",
+  "Cancelar": "Cancelar", "Iniciar sessão": "Iniciar sesión", "Status registrados": "Estados registrados", "Erros HTTP vistos": "Errores HTTP vistos",
+  "Item em teste": "Ítem en prueba", "Rótulo do status": "Etiqueta del estado", "Rótulo (opcional)": "Etiqueta (opcional)", "Arquivo baixado:": "Archivo descargado:",
+  "Escolha a gravidade": "Elige la gravedad", "Screenshot salvo:": "Captura guardada:",
+  "Usuários e contas": "Usuarios y cuentas", "Meios de pagamento": "Medios de pago", "Recursos e links": "Recursos y enlaces", "Régua": "Regla",
+});
+Object.assign(QA_SURFACE_TRANSLATIONS.en, {
+  "Iniciar sessão de teste": "Start test session", "ID do item em teste (opcional)": "ID of the item under test (optional)", "ex.: 47257": "e.g. 47257",
+  "O cronômetro começa agora. Status, prints e erros HTTP desta aba entram no resumo ao finalizar.": "The timer starts now. Statuses, screenshots and HTTP errors from this tab go into the summary when you finish.",
+  "Cancelar": "Cancel", "Iniciar sessão": "Start session", "Status registrados": "Recorded statuses", "Erros HTTP vistos": "HTTP errors seen",
+  "Item em teste": "Item under test", "Rótulo do status": "Status label", "Rótulo (opcional)": "Label (optional)", "Arquivo baixado:": "File downloaded:",
+  "Escolha a gravidade": "Choose the severity", "Screenshot salvo:": "Screenshot saved:",
+  "Usuários e contas": "Users and accounts", "Meios de pagamento": "Payment methods", "Recursos e links": "Resources and links", "Régua": "Ruler",
 });
 
 function translateQaSurfaceText(value) {
@@ -4950,6 +5083,10 @@ function applyDrawerPageOffset(position, drawer, enabled) {
 
 function openDrawer({ title, bodyHtml, onReady, onBack, view = "", variant = "", toggle = null }) {
   if (!view && title === stepsCopy().title) view = "stepsRecorder";
+  // One name per tool: a tool's main panel uses the same label as its Tools menu row (the
+  // registry), not its own older title ("Force HTTP", "Key View", "Macro Studio"...). Detail
+  // screens (onBack) and the session summary keep their specific titles.
+  if (!onBack && view !== "testSession" && TOOLS_MENU_LABELS[view]) title = translateQaSurfaceText(TOOLS_MENU_LABELS[view]);
   cleanupBreakpointViewer();
   const drawerHost = ensureDrawerHost();
   if (!drawerHost.childElementCount) state.drawerReturnFocus = state.shadowRoot?.activeElement || null;
@@ -5070,9 +5207,29 @@ function openDrawer({ title, bodyHtml, onReady, onBack, view = "", variant = "",
   const drawerBody = drawerHost.querySelector("#drawerBody");
   onReady?.(drawerBody);
   wireHelpBalloons(drawerHost);
-  // Modal windows take focus (keyboard users land inside, Esc closes via handleToolbarEscape).
-  // A button first: landing on a checkbox or field would make the bar treat keys as typing.
-  if (variant === "modal") (drawerBody.querySelector("button") || drawerHost.querySelector("#drawerClose"))?.focus({ preventScroll: true });
+  // Every panel takes focus (keyboard users land inside, Esc closes via handleToolbarEscape);
+  // focus used to stay on BODY for side panels. Modals: an [autofocus] field when the panel asks
+  // for one, else a button (landing on a checkbox or field would make the bar treat keys as
+  // typing). Side panels: the heading, so the search box does not grab keys. A panel whose
+  // onReady already focused something keeps it.
+  const focusInside = drawerHost.contains(state.shadowRoot.activeElement);
+  if (variant === "modal" && !focusInside) (drawerBody.querySelector("[autofocus]") || drawerBody.querySelector("button") || drawerHost.querySelector("#drawerClose"))?.focus({ preventScroll: true });
+  else if (!focusInside) {
+    const heading = drawerHost.querySelector("#drawerTitle");
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }
+  // Modals keep Tab inside (the first-run profile step let Tab walk out onto the page).
+  if (variant === "modal") drawer.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") return;
+    const focusable = [...drawer.querySelectorAll("button, input, select, textarea, a[href], summary, [tabindex]:not([tabindex='-1'])")].filter((node) => !node.disabled && node.getClientRects().length);
+    if (!focusable.length) return;
+    const active = state.shadowRoot.activeElement;
+    const first = focusable[0];
+    const last = focusable.at(-1);
+    if (event.shiftKey && (active === first || !drawer.contains(active))) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && (active === last || !drawer.contains(active))) { event.preventDefault(); first.focus(); }
+  });
   const footerActions = drawerHost.querySelector("#drawerFooterActions");
   if (footerActions) {
     const directButtons = [...drawerBody.children].filter((element) => element.matches("button.action"));
@@ -5503,7 +5660,7 @@ function openForceHttpDialog() {
       </div>
       <label class="qts-field-label" style="margin-top:14px">${escapeHtml(translateQaSurfaceText("Corpo da resposta (JSON opcional)"))}<textarea id="forceHttpBody" rows="4" placeholder='{"message":"Cartão recusado","code":"payment_declined"}' style="font:12px ui-monospace,Consolas,monospace"></textarea></label>
       <small class="qts-mini-empty">${escapeHtml(translateQaSurfaceText("Deixe vazio para usar um corpo genérico. Preenchido, a página recebe exatamente esse JSON no status escolhido - útil pra simular a mensagem de erro real que o app espera."))}</small>
-      <label class="qts-field-label" style="margin-top:14px">${escapeHtml(translateQaSurfaceText("URL contém (ou /regex/)"))}<input id="forceHttpFilter" type="text" placeholder="api/cinema/movies" autocomplete="off" spellcheck="false"></label>
+      <label class="qts-field-label" style="margin-top:14px">${escapeHtml(translateQaSurfaceText("URL contém (ou /regex/)"))}<input id="forceHttpFilter" type="text" placeholder="/api/checkout" autocomplete="off" spellcheck="false"></label>
       <small class="qts-mini-empty">${escapeHtml(translateQaSurfaceText("Vazio: vale para a próxima chamada da página, ignorando telemetria (events, collect, clarity, applicationinsights, tiktok)."))}</small>
       <label class="qts-field-label" style="margin-top:10px">${escapeHtml(translateQaSurfaceText("Quantas vezes"))}<select id="forceHttpTimes"><option value="1">${escapeHtml(translateQaSurfaceText("1 vez"))}</option><option value="3">${escapeHtml(translateQaSurfaceText("3 vezes"))}</option><option value="0">${escapeHtml(translateQaSurfaceText("Até cancelar"))}</option></select></label>
       <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input id="forceHttpPersist" type="checkbox"> ${escapeHtml(translateQaSurfaceText("Manter após recarregar a página"))}</label>
@@ -11320,9 +11477,9 @@ const recordingState = {
 const pendingRecorderStarts = [];
 
 const STEPS_COPY = {
-  "pt-BR": { title: "Gravador de Passos", intro: "Cada clique, campo preenchido e mensagem de retorno vira um passo - simples de ler, fácil de repetir.", record: "Gravar passos", manual: "Criar manualmente", numbered: "Passos numerados", gherkin: "Gherkin", start: "Estou na tela", click: "Clicar em", contextmenu: "Clicar com o botão direito em", input: "Preencher o campo", select: "no menu suspenso", check: "Marcar a caixa", uncheck: "Desmarcar a caixa", submit: "Enviar o formulário", key: "Pressionar", navigation: "Navegar para", protected: "Preencher campo protegido", expected: "O que apareceu na tela", add: "Adicionar etapa", save: "Salvar roteiro", export: "Exportar CSV", empty: "Nenhum roteiro salvo.", name: "Nome do roteiro", steps: "passos", saved: "Roteiro salvo.", paused: "Gravação de passos pausada.", resumed: "Gravação de passos retomada.", recording: "Gravação de passos iniciada.", resumedAfterReload: "Gravação de passos retomada após o recarregamento da página.", discard: "Descartar esta gravação de passos?", delete: "Excluir este roteiro?", edit: "Editar", remove: "Excluir", duplicate: "Duplicar", back: "Roteiros", csvSteps: "steps", csvExpected: "resultado esperado", withWord: "com", selectWord: "Selecionar", onWord: "em", occurs: "acontece" },
-  "es": { title: "Grabador de pasos", intro: "Cada clic, campo completado y mensaje de retorno se vuelve un paso - simple de leer, fácil de repetir.", record: "Grabar pasos", manual: "Crear manualmente", numbered: "Pasos numerados", gherkin: "Gherkin", start: "Estoy en la pantalla", click: "Hacer clic en", contextmenu: "Hacer clic con el botón derecho en", input: "Completar el campo", select: "en el menú desplegable", check: "Marcar la casilla", uncheck: "Desmarcar la casilla", submit: "Enviar el formulario", key: "Presionar", navigation: "Navegar a", protected: "Completar campo protegido", expected: "Qué apareció en la pantalla", add: "Agregar paso", save: "Guardar guion", export: "Exportar CSV", empty: "No hay guiones guardados.", name: "Nombre del guion", steps: "pasos", saved: "Guion guardado.", paused: "Grabación de pasos pausada.", resumed: "Grabación de pasos reanudada.", recording: "Grabación de pasos iniciada.", resumedAfterReload: "Grabación de pasos reanudada después de recargar la página.", discard: "¿Descartar esta grabación de pasos?", delete: "¿Eliminar este guion?", edit: "Editar", remove: "Eliminar", duplicate: "Duplicar", back: "Guiones", csvSteps: "steps", csvExpected: "resultado esperado", withWord: "con", selectWord: "Seleccionar", onWord: "en", occurs: "ocurre" },
-  "en": { title: "Step Recorder", intro: "Every click, filled field and returned message becomes one step - easy to read, easy to repeat.", record: "Record steps", manual: "Create manually", numbered: "Numbered steps", gherkin: "Gherkin", start: "I am on the screen", click: "Click", contextmenu: "Right-click", input: "Fill the field", select: "in the dropdown menu", check: "Check the box", uncheck: "Uncheck the box", submit: "Submit the form", key: "Press", navigation: "Navigate to", protected: "Fill protected field", expected: "What appeared on the screen", add: "Add step", save: "Save scenario", export: "Export CSV", empty: "No saved scenarios.", name: "Scenario name", steps: "steps", saved: "Scenario saved.", paused: "Step recording paused.", resumed: "Step recording resumed.", recording: "Step recording started.", resumedAfterReload: "Step recording resumed after the page reloaded.", discard: "Discard this step recording?", delete: "Delete this scenario?", edit: "Edit", remove: "Delete", duplicate: "Duplicate", back: "Scenarios", csvSteps: "steps", csvExpected: "expected result", withWord: "with", selectWord: "Select", onWord: "on", occurs: "happens" },
+  "pt-BR": { title: "Roteiros de teste", intro: "Cada clique, campo preenchido e mensagem de retorno vira um passo - simples de ler, fácil de repetir.", record: "Gravar passos", manual: "Criar manualmente", numbered: "Passos numerados", gherkin: "Gherkin", start: "Estou na tela", click: "Clicar em", contextmenu: "Clicar com o botão direito em", input: "Preencher o campo", select: "no menu suspenso", check: "Marcar a caixa", uncheck: "Desmarcar a caixa", submit: "Enviar o formulário", key: "Pressionar", navigation: "Navegar para", protected: "Preencher campo protegido", observed: "Resultado observado", expected: "Resultado esperado", add: "Adicionar etapa", save: "Salvar roteiro", export: "Exportar CSV", empty: "Nenhum roteiro salvo.", name: "Nome do roteiro", steps: "passos", saved: "Roteiro salvo.", paused: "Gravação de passos pausada.", resumed: "Gravação de passos retomada.", recording: "Gravação de passos iniciada.", resumedAfterReload: "Gravação de passos retomada após o recarregamento da página.", discard: "Descartar esta gravação de passos?", delete: "Excluir este roteiro?", edit: "Editar", remove: "Excluir", duplicate: "Duplicar", back: "Roteiros", csvSteps: "steps", csvExpected: "resultado esperado", withWord: "com", selectWord: "Selecionar", onWord: "em", csvObserved: "resultado observado", expectedPlaceholder: "<preencha o resultado esperado>", copyFeature: "Copiar como .feature", featureCopied: "Cenário copiado no formato .feature.", feature: "Funcionalidade", scenario: "Cenário", gherkinLanguage: "pt" },
+  "es": { title: "Guiones de prueba", intro: "Cada clic, campo completado y mensaje de retorno se vuelve un paso - simple de leer, fácil de repetir.", record: "Grabar pasos", manual: "Crear manualmente", numbered: "Pasos numerados", gherkin: "Gherkin", start: "Estoy en la pantalla", click: "Hacer clic en", contextmenu: "Hacer clic con el botón derecho en", input: "Completar el campo", select: "en el menú desplegable", check: "Marcar la casilla", uncheck: "Desmarcar la casilla", submit: "Enviar el formulario", key: "Presionar", navigation: "Navegar a", protected: "Completar campo protegido", observed: "Resultado observado", expected: "Resultado esperado", add: "Agregar paso", save: "Guardar guion", export: "Exportar CSV", empty: "No hay guiones guardados.", name: "Nombre del guion", steps: "pasos", saved: "Guion guardado.", paused: "Grabación de pasos pausada.", resumed: "Grabación de pasos reanudada.", recording: "Grabación de pasos iniciada.", resumedAfterReload: "Grabación de pasos reanudada después de recargar la página.", discard: "¿Descartar esta grabación de pasos?", delete: "¿Eliminar este guion?", edit: "Editar", remove: "Eliminar", duplicate: "Duplicar", back: "Guiones", csvSteps: "steps", csvExpected: "resultado esperado", withWord: "con", selectWord: "Seleccionar", onWord: "en", csvObserved: "resultado observado", expectedPlaceholder: "<completa el resultado esperado>", copyFeature: "Copiar como .feature", featureCopied: "Escenario copiado en formato .feature.", feature: "Característica", scenario: "Escenario", gherkinLanguage: "es" },
+  "en": { title: "Test Scenarios", intro: "Every click, filled field and returned message becomes one step - easy to read, easy to repeat.", record: "Record steps", manual: "Create manually", numbered: "Numbered steps", gherkin: "Gherkin", start: "I am on the screen", click: "Click", contextmenu: "Right-click", input: "Fill the field", select: "in the dropdown menu", check: "Check the box", uncheck: "Uncheck the box", submit: "Submit the form", key: "Press", navigation: "Navigate to", protected: "Fill protected field", observed: "Observed result", expected: "Expected result", add: "Add step", save: "Save scenario", export: "Export CSV", empty: "No saved scenarios.", name: "Scenario name", steps: "steps", saved: "Scenario saved.", paused: "Step recording paused.", resumed: "Step recording resumed.", recording: "Step recording started.", resumedAfterReload: "Step recording resumed after the page reloaded.", discard: "Discard this step recording?", delete: "Delete this scenario?", edit: "Edit", remove: "Delete", duplicate: "Duplicate", back: "Scenarios", csvSteps: "steps", csvExpected: "expected result", withWord: "with", selectWord: "Select", onWord: "on", csvObserved: "observed result", expectedPlaceholder: "<fill in the expected result>", copyFeature: "Copy as .feature", featureCopied: "Scenario copied in .feature format.", feature: "Feature", scenario: "Scenario", gherkinLanguage: "en" },
 };
 
 // Keeps every recorded step in the right Gherkin bucket automatically -- setup actions (filling
@@ -11402,7 +11559,12 @@ function appendDocumentedStep(step) {
   const recording = state.stepsRecording;
   if (!recording || recording.paused || recording.steps.length >= 200) return;
   const previous = recording.steps.at(-1);
+  // One gesture can fire two listeners: a click on a submit button is also the form's "submit"
+  // event, and a label click re-dispatches a click. Within the same second that is one step, not
+  // two (it showed up as the last step duplicated in the export).
+  const sameGesture = previous && previous.action === step.action && (previous.text === step.text || step.action === "submit") && Date.now() - Number(recording.lastActionAt || 0) < 1_000;
   if (previous && previous.action === step.action && previous.targetKey && previous.targetKey === step.targetKey && step.action === "input") Object.assign(previous, step, { id: previous.id });
+  else if (sameGesture) { recording.lastActionAt = Date.now(); return; }
   else recording.steps.push(step);
   recording.lastActionAt = Date.now();
   updateStepsRecordingUi();
@@ -11450,7 +11612,7 @@ function renderStepsHistory() {
   const isGherkin = recording?.mode === "gherkin";
   panel.innerHTML = steps.map((step, index) => {
     const prefix = isGherkin ? `${stepsKeywordLabel(step.keyword)} ` : `${index + 1}. `;
-    const resultRow = isGherkin && step.expectedResult ? `<div class="qts-macro-hist-row qts-macro-hist-result"><span>${escapeHtml(stepsKeywordLabel("then"))} ${escapeHtml(step.expectedResult)} ${escapeHtml(stepsCopy().occurs)}</span></div>` : "";
+    const resultRow = step.expectedResult ? `<div class="qts-macro-hist-row qts-macro-hist-result"><span>${escapeHtml(stepsCopy().observed)}: ${escapeHtml(step.expectedResult)}</span></div>` : "";
     return `<div class="qts-macro-hist-row"><span>${escapeHtml(prefix)}${escapeHtml(step.text)}</span></div>${resultRow}`;
   }).join("") || `<div class="qts-macro-hist-empty">${escapeHtml(stepsCopy().empty)}</div>`;
 }
@@ -11548,29 +11710,47 @@ async function stopStepsRecording() {
 }
 
 function csvCell(value) { let text = String(value ?? "").replace(/^([=+\-@\t\r])/, "'$1"); return `"${text.replaceAll('"', '""')}"`; }
-// In Gherkin mode, a captured result ("Cadastro realizado com sucesso") becomes its own real
-// "Entao ... acontece" line instead of hiding in a side column -- Given/When/Then only reads as a
-// scenario if the outcome is actually one of the numbered lines.
+// What the page showed after a step (`expectedResult`, an old field name kept for stored data) is
+// the OBSERVED result: it can be the bug itself, so it never becomes a "Então" line. "Então" only
+// comes from a step the user marked as "then" in the editor (the recorder never assigns it);
+// without one, the scenario ends with an editable placeholder instead of documenting the observed
+// behavior as the expected one. No new stored field: the workspace schema already keeps keywords.
+function stepsLocaleIndex() {
+  const language = state.workspace.preferences.language || "pt-BR";
+  return language.startsWith("en") ? 2 : language.startsWith("es") ? 1 : 0;
+}
+
+function gherkinScenarioLines(recording) {
+  const copy = stepsCopy();
+  const keyword = (name) => STEPS_KEYWORD_LABEL[name]?.[stepsLocaleIndex()] || STEPS_KEYWORD_LABEL.when[stepsLocaleIndex()];
+  const lines = [];
+  for (const step of recording.steps) lines.push({ text: `${keyword(step.keyword)} ${step.text}`, observed: step.expectedResult || "", expected: step.keyword === "then" ? step.text : "" });
+  if (!recording.steps.some((step) => step.keyword === "then" && String(step.text || "").trim())) lines.push({ text: `${keyword("then")} ${copy.expectedPlaceholder}`, observed: "", expected: "" });
+  return lines;
+}
+
 function exportStepsCsv(recording) {
   const copy = stepsCopy();
-  const keywords = { given: ["Dado que", "Dado que", "Given"], and: ["E", "Y", "And"], when: ["Quando", "Cuando", "When"], then: ["Então", "Entonces", "Then"] };
-  const localeIndex = (state.workspace.preferences.language || "pt-BR").startsWith("en") ? 2 : (state.workspace.preferences.language || "").startsWith("es") ? 1 : 0;
-  const isGherkin = recording.mode === "gherkin";
-  const prefixed = (keyword, text) => `${isGherkin ? `${keywords[keyword]?.[localeIndex] || keywords.when[localeIndex]} ` : ""}${text}`;
-  const rows = [["id", copy.csvSteps, copy.csvExpected]];
-  for (const step of recording.steps) {
-    rows.push([rows.length, prefixed(step.keyword, step.text), isGherkin ? "" : step.expectedResult]);
-    if (isGherkin && step.expectedResult) rows.push([rows.length, prefixed("then", `${step.expectedResult} ${copy.occurs}`), ""]);
-  }
+  const rows = [["id", copy.csvSteps, copy.csvObserved, copy.csvExpected]];
+  if (recording.mode === "gherkin") for (const line of gherkinScenarioLines(recording)) rows.push([rows.length, line.text, line.observed, line.expected]);
+  else for (const step of recording.steps) rows.push([rows.length, step.text, step.expectedResult || "", step.keyword === "then" ? step.text : ""]);
   const csv = `\uFEFF${rows.map((row) => row.map(csvCell).join(",")).join("\r\n")}`;
   const filename = String(recording.name || copy.title).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9_-]+/gi, "-").replace(/^-+|-+$/g, "").slice(0, 100) || "passos";
   triggerBlobDownload(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${filename}-passos.csv`);
+  showQaToast(`${translateQaSurfaceText("Arquivo baixado:")} ${filename}-passos.csv`, "success");
+}
+
+function stepsFeatureText(recording) {
+  const copy = stepsCopy();
+  const name = String(recording.name || copy.title).replace(/\s+/g, " ").trim();
+  const body = gherkinScenarioLines(recording).flatMap((line) => [`    ${line.text}`, ...(line.observed ? [`      # ${copy.observed}: ${line.observed.replace(/\s+/g, " ")}`] : [])]);
+  return [`# language: ${copy.gherkinLanguage}`, `${copy.feature}: ${name}`, "", `  ${copy.scenario}: ${name}`, ...body, ""].join("\n");
 }
 
 function openStepsEditor(recording) {
   const copy = stepsCopy(); const draft = structuredClone(recording); draft.steps ||= [];
-  const renderRows = (body) => { const list = body.querySelector("#stepsEditorList"); list.innerHTML = draft.steps.map((step, index) => `<article class="qts-card" data-doc-step="${index}"><div class="qts-toolbar-row"><b>${index + 1}.</b><select data-step-keyword ${draft.mode === "gherkin" ? "" : "hidden"}>${[["given","Dado que / Given"],["and","E / And"],["when","Quando / When"],["then","Então / Then"]].map(([value,label]) => `<option value="${value}" ${step.keyword === value ? "selected" : ""}>${label}</option>`).join("")}</select><input data-step-text value="${escapeHtml(step.text)}" style="flex:1"/><button class="action" data-duplicate-step type="button">${escapeHtml(copy.duplicate)}</button><button class="action" data-remove-step type="button">${escapeHtml(copy.remove)}</button></div><details><summary>${escapeHtml(copy.expected)}</summary><textarea data-step-expected rows="2" placeholder="${escapeHtml(copy.expected)}">${escapeHtml(step.expectedResult || "")}</textarea></details></article>`).join("") || `<div class="qts-empty">${escapeHtml(copy.empty)}</div>`; list.querySelectorAll("[data-doc-step]").forEach((row) => { const index = Number(row.dataset.docStep); row.querySelector("[data-step-text]").addEventListener("input", e => draft.steps[index].text = e.target.value.slice(0,500)); row.querySelector("[data-step-expected]").addEventListener("input", e => draft.steps[index].expectedResult = e.target.value.slice(0,2000)); row.querySelector("[data-step-keyword]").addEventListener("change", e => draft.steps[index].keyword = e.target.value); row.querySelector("[data-remove-step]").addEventListener("click", () => { draft.steps.splice(index,1); renderRows(body); }); row.querySelector("[data-duplicate-step]").addEventListener("click", () => { draft.steps.splice(index+1,0,{...structuredClone(draft.steps[index]),id:crypto.randomUUID(),source:"manual"}); renderRows(body); }); }); };
-  openDrawer({ title: copy.title, variant: "modal", bodyHtml: `<div class="qts-toolbar-row"><button id="stepsBack" class="action" type="button">${escapeHtml(copy.back)}</button><input id="stepsName" value="${escapeHtml(draft.name || "")}" placeholder="${escapeHtml(copy.name)}" style="flex:1"/><select id="stepsMode"><option value="numbered" ${draft.mode !== "gherkin" ? "selected" : ""}>${escapeHtml(copy.numbered)}</option><option value="gherkin" ${draft.mode === "gherkin" ? "selected" : ""}>${escapeHtml(copy.gherkin)}</option></select><button id="stepsExport" class="action" type="button">${escapeHtml(copy.export)}</button><button id="stepsSave" class="action primary" type="button">${escapeHtml(copy.save)}</button></div><label class="qts-field-label">${escapeHtml(state.t.testedDevice)} ${helpBalloon(state.t.testedDeviceHelp)}<select id="stepsDevice">${workspaceDeviceOptions(draft.deviceId || "")}</select></label><div id="stepsEditorList"></div><button id="stepsAdd" class="action" type="button">+ ${escapeHtml(copy.add)}</button>`, onReady(body) { renderRows(body); body.querySelector("#stepsBack").addEventListener("click", openStepsRecorder); body.querySelector("#stepsMode").addEventListener("change", e => { draft.mode=e.target.value; renderRows(body); }); body.querySelector("#stepsDevice").addEventListener("change", e => { draft.deviceId=e.target.value; }); body.querySelector("#stepsAdd").addEventListener("click", () => { draft.steps.push(makeDocumentedStep("manual", "", "manual")); renderRows(body); }); body.querySelector("#stepsExport").addEventListener("click", () => { draft.name=body.querySelector("#stepsName").value; exportStepsCsv(draft); }); body.querySelector("#stepsSave").addEventListener("click", async () => { draft.name=body.querySelector("#stepsName").value.trim() || copy.title; draft.deviceId=body.querySelector("#stepsDevice").value; draft.updatedAt=new Date().toISOString(); const index=(state.workspace.stepRecordings || []).findIndex(item=>item.id===draft.id); if(index>=0) state.workspace.stepRecordings[index]=draft; else state.workspace.stepRecordings.push(draft); await persistWorkspaceState(); openStepsRecorder(); showQaToast(copy.saved); }); } });
+  const renderRows = (body) => { const list = body.querySelector("#stepsEditorList"); list.innerHTML = draft.steps.map((step, index) => `<article class="qts-card" data-doc-step="${index}"><div class="qts-toolbar-row"><b>${index + 1}.</b><select data-step-keyword ${draft.mode === "gherkin" ? "" : "hidden"}>${[["given","Dado que / Given"],["and","E / And"],["when","Quando / When"],["then","Então / Then"]].map(([value,label]) => `<option value="${value}" ${step.keyword === value ? "selected" : ""}>${label}</option>`).join("")}</select><input data-step-text value="${escapeHtml(step.text)}" aria-label="${index + 1}" placeholder="${step.keyword === "then" ? escapeHtml(copy.expectedPlaceholder) : ""}" style="flex:1"/><button class="action" data-duplicate-step type="button">${escapeHtml(copy.duplicate)}</button><button class="action" data-remove-step type="button">${escapeHtml(copy.remove)}</button></div><details><summary>${escapeHtml(copy.observed)}</summary><textarea data-step-observed rows="2" aria-label="${escapeHtml(copy.observed)}">${escapeHtml(step.expectedResult || "")}</textarea></details></article>`).join("") || `<div class="qts-empty">${escapeHtml(copy.empty)}</div>`; list.querySelectorAll("[data-doc-step]").forEach((row) => { const index = Number(row.dataset.docStep); row.querySelector("[data-step-text]").addEventListener("input", e => draft.steps[index].text = e.target.value.slice(0,500)); row.querySelector("[data-step-observed]").addEventListener("input", e => draft.steps[index].expectedResult = e.target.value.slice(0,2000)); row.querySelector("[data-step-keyword]").addEventListener("change", e => draft.steps[index].keyword = e.target.value); row.querySelector("[data-remove-step]").addEventListener("click", () => { draft.steps.splice(index,1); renderRows(body); }); row.querySelector("[data-duplicate-step]").addEventListener("click", () => { draft.steps.splice(index+1,0,{...structuredClone(draft.steps[index]),id:crypto.randomUUID(),source:"manual"}); renderRows(body); }); }); };
+  openDrawer({ title: copy.title, variant: "modal", bodyHtml: `<div class="qts-toolbar-row"><button id="stepsBack" class="action" type="button">${escapeHtml(copy.back)}</button><input id="stepsName" value="${escapeHtml(draft.name || "")}" placeholder="${escapeHtml(copy.name)}" style="flex:1"/><select id="stepsMode"><option value="numbered" ${draft.mode !== "gherkin" ? "selected" : ""}>${escapeHtml(copy.numbered)}</option><option value="gherkin" ${draft.mode === "gherkin" ? "selected" : ""}>${escapeHtml(copy.gherkin)}</option></select><button id="stepsExport" class="action" type="button">${escapeHtml(copy.export)}</button><button id="stepsCopyFeature" class="action" type="button">${escapeHtml(copy.copyFeature)}</button><button id="stepsSave" class="action primary" type="button">${escapeHtml(copy.save)}</button></div><label class="qts-field-label">${escapeHtml(state.t.testedDevice)} ${helpBalloon(state.t.testedDeviceHelp)}<select id="stepsDevice">${workspaceDeviceOptions(draft.deviceId || "")}</select></label><div id="stepsEditorList"></div><div class="qts-card-actions"><button id="stepsAdd" class="action" type="button">+ ${escapeHtml(copy.add)}</button><button id="stepsAddExpected" class="action" type="button">+ ${escapeHtml(copy.expected)} (${escapeHtml(STEPS_KEYWORD_LABEL.then[stepsLocaleIndex()])})</button></div>`, onReady(body) { renderRows(body); body.querySelector("#stepsBack").addEventListener("click", openStepsRecorder); body.querySelector("#stepsMode").addEventListener("change", e => { draft.mode=e.target.value; renderRows(body); }); body.querySelector("#stepsDevice").addEventListener("change", e => { draft.deviceId=e.target.value; }); body.querySelector("#stepsAdd").addEventListener("click", () => { draft.steps.push(makeDocumentedStep("manual", "", "manual")); renderRows(body); }); body.querySelector("#stepsAddExpected").addEventListener("click", () => { draft.steps.push({ ...makeDocumentedStep("manual", "", "manual"), keyword: "then" }); renderRows(body); body.querySelector(`[data-doc-step="${draft.steps.length - 1}"] [data-step-text]`)?.focus(); }); body.querySelector("#stepsExport").addEventListener("click", () => { draft.name=body.querySelector("#stepsName").value; exportStepsCsv(draft); }); body.querySelector("#stepsCopyFeature").addEventListener("click", () => { draft.name=body.querySelector("#stepsName").value; navigator.clipboard?.writeText(stepsFeatureText(draft)).then(() => showQaToast(copy.featureCopied, "success")); }); body.querySelector("#stepsSave").addEventListener("click", async () => { draft.name=body.querySelector("#stepsName").value.trim() || copy.title; draft.deviceId=body.querySelector("#stepsDevice").value; draft.updatedAt=new Date().toISOString(); const index=(state.workspace.stepRecordings || []).findIndex(item=>item.id===draft.id); if(index>=0) state.workspace.stepRecordings[index]=draft; else state.workspace.stepRecordings.push(draft); await persistWorkspaceState(); openStepsRecorder(); showQaToast(copy.saved); }); } });
 }
 
 function executableDocumentedSteps(recording) {

@@ -22,6 +22,27 @@ async function resolveUserId(customerId: string | null, metadataUserId?: string)
   return data?.user_id ?? null;
 }
 
+function refId(value: unknown): string | null {
+  if (typeof value === "string") return value;
+  const id = (value as { id?: unknown } | null)?.id;
+  return typeof id === "string" ? id : null;
+}
+
+async function belongsToThisProduct(event: Stripe.Event, stripe: Stripe): Promise<boolean> {
+  const object = event.data.object as unknown as Record<string, unknown>;
+  let customerId = refId(object.customer);
+  // A Dispute has no customer field: resolve it through the disputed charge.
+  if (!customerId && event.type.startsWith("charge.dispute.")) {
+    const chargeId = refId(object.charge);
+    if (chargeId) customerId = refId((await stripe.charges.retrieve(chargeId)).customer);
+  }
+  if (!customerId) return false;
+  const { data, error } = await adminClient().from("payment_customers").select("user_id")
+    .eq("provider_customer_id", customerId).maybeSingle();
+  if (error) throw new Error("payment_customers lookup failed");
+  return Boolean(data);
+}
+
 async function synchronizeSubscription(subscription: Stripe.Subscription, eventCreated: number): Promise<string> {
   const customerId = typeof subscription.customer === "string" ? subscription.customer : subscription.customer.id;
   const userId = await resolveUserId(customerId, subscription.metadata.supabase_user_id);
@@ -76,6 +97,12 @@ Deno.serve(async (request) => {
   }
 
   const admin = adminClient();
+  // The Stripe account is shared with other products (Condonotto) and every endpoint receives every
+  // event: acknowledge foreign events without storing them, or Stripe retries them for days and
+  // eventually disables this endpoint. Ours always carry a customer created by checkout-create-session.
+  if (!(await belongsToThisProduct(event, stripe))) {
+    return jsonResponse(request, { received: true, ignored: "foreign_event" });
+  }
   const { data: existing } = await admin.from("webhook_events").select("id,status,attempts,received_at")
     .eq("provider_event_id", event.id).maybeSingle();
   const recentlyProcessing = existing?.status === "processing"

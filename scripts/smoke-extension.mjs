@@ -708,11 +708,12 @@ try {
   await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html?sourceUrl=${encodeURIComponent(host.url())}`);
   await popup.locator("#urlForm").waitFor({ state: "visible" });
   if (await popup.locator("#activeUrl").inputValue() !== "http://127.0.0.1:43117/popup-target?token=remove-me#section") throw new Error("Extension popup did not capture the active tab URL");
-  if (await popup.locator("#sensitiveWarning").isHidden()) throw new Error("Extension popup did not warn about query/hash data");
   // Cliente and Projeto are not asked anymore (same as the wizard): one Produto field, and the
   // tutorial demo product is never preselected for a real URL.
   if (await popup.locator("#client, #project").count()) throw new Error("Popup still asks for Cliente/Projeto");
   if (!(await popup.locator("#advanced:not([open])").count())) throw new Error("Popup matching rule/display options are not collapsed under Avançado");
+  await popup.locator("#advanced summary").click();
+  if (await popup.locator("#sensitiveWarning").isHidden()) throw new Error("Extension popup did not warn about query/hash data");
   if (await popup.locator("#product").inputValue() === "qts-demo-product") throw new Error("Popup preselected the tutorial demo product for a real URL");
   await popup.locator("#product").selectOption({ index: 1 });
   await popup.locator('input[name="environment"]').first().check();
@@ -729,6 +730,71 @@ try {
   await host.waitForLoadState("domcontentloaded");
   await host.locator("#qts-toolbar-host").waitFor({ state: "attached" });
   trace("active-tab URL popup, sensitive-data warning and immediate toolbar recognition verified");
+
+  // Usability round 2026-12-28: "Este site é: STAGE / PROD / QA / + Outro nome" saves the whole
+  // host in one click and creates the product from the host name. B-0016: a PROD URL used to come
+  // up with STAGE checked too (envs of every binding of the product were united).
+  const workspaceBeforeQuickPopup = await options.evaluate(async () => (await chrome.storage.local.get("qtsWorkspaceV1")).qtsWorkspaceV1);
+  const openQuickPopup = async (url) => {
+    const page = await context.newPage();
+    page.on("pageerror", (error) => optionsErrors.push(`popup: ${error.message}`));
+    page.on("console", (message) => { if (message.type() === "error") optionsErrors.push(`popup: ${message.text()}`); });
+    await page.goto(`chrome-extension://${extensionId}/src/popup/popup.html?sourceUrl=${encodeURIComponent(url)}`);
+    await page.locator("#urlForm").waitFor({ state: "visible" });
+    return page;
+  };
+  const readQuickWorkspace = () => options.evaluate(async () => {
+    const stored = (await chrome.storage.local.get("qtsWorkspaceV1")).qtsWorkspaceV1;
+    const envName = (id) => stored.environments.find((item) => item.id === id)?.name;
+    return {
+      products: stored.products.map((item) => ({ id: item.id, name: item.name })),
+      bindings: stored.urlBindings.map((item) => ({ productId: item.productId, envs: item.environmentIds.map(envName).join(","), patterns: item.patterns })),
+    };
+  });
+  let quickPopup = await openQuickPopup("https://stg.popup-quick.test/checkout?step=2");
+  if (await quickPopup.locator("#siteHost").innerText() !== "stg.popup-quick.test") throw new Error("Popup does not show the current host");
+  if (!(await quickPopup.locator("#productName").innerText()).startsWith("popup-quick.test")) throw new Error(`Popup did not propose the product from the host: ${await quickPopup.locator("#productName").innerText()}`);
+  if (await quickPopup.locator("#savedAs").isVisible()) throw new Error("Popup claims an unsaved site is already saved");
+  for (const name of ["STAGE", "PROD", "QA"]) if (!(await quickPopup.getByRole("button", { name, exact: true }).count())) throw new Error(`Popup has no one-click ${name} button`);
+  await quickPopup.screenshot({ path: resolve(evidencePath, "extension-popup-quick-setup.png"), fullPage: true });
+  await quickPopup.getByRole("button", { name: "STAGE", exact: true }).click();
+  await quickPopup.locator("#message", { hasText: "Salvo como STAGE." }).waitFor();
+  let quickState = await readQuickWorkspace();
+  const quickProduct = quickState.products.find((item) => item.name === "popup-quick.test");
+  if (!quickProduct || !quickState.bindings.some((item) => item.productId === quickProduct.id && item.envs === "STAGE" && item.patterns.includes("*://stg.popup-quick.test/*"))) throw new Error(`One click did not save the whole host as STAGE: ${JSON.stringify(quickState)}`);
+  await quickPopup.close();
+  quickPopup = await openQuickPopup("https://popup-quick.test/home");
+  if (await quickPopup.locator("#product").inputValue() !== quickProduct.id) throw new Error("The PROD host of the same site did not reuse its product");
+  await quickPopup.getByRole("button", { name: "PROD", exact: true }).click();
+  await quickPopup.locator("#message", { hasText: "Salvo como PROD." }).waitFor();
+  await quickPopup.close();
+  quickPopup = await openQuickPopup("https://popup-quick.test/home");
+  if (!(await quickPopup.locator("#savedAs").innerText()).includes("PROD")) throw new Error("Popup did not say the site is already saved as PROD");
+  if (await quickPopup.locator('.choice[aria-pressed="true"]').innerText() !== "PROD") throw new Error("Current environment button is not marked as pressed");
+  await quickPopup.screenshot({ path: resolve(evidencePath, "extension-popup-saved-as.png"), fullPage: true });
+  await quickPopup.locator("#advanced summary").click();
+  const quickChecked = await quickPopup.locator('input[name="environment"]:checked').evaluateAll((inputs) => inputs.map((input) => input.parentElement.textContent.trim()));
+  if (quickChecked.join(",") !== "PROD") throw new Error(`B-0016 regression: a PROD URL pre-checks ${JSON.stringify(quickChecked)}`);
+  await quickPopup.close();
+  quickPopup = await openQuickPopup("https://stg.popup-quick.test/");
+  if (!(await quickPopup.locator("#savedAs").innerText()).includes("STAGE")) throw new Error("Popup did not say the site is already saved as STAGE");
+  await quickPopup.getByRole("button", { name: "QA", exact: true }).click();
+  await quickPopup.locator("#message", { hasText: "Salvo como QA." }).waitFor();
+  quickState = await readQuickWorkspace();
+  const stgHostBindings = quickState.bindings.filter((item) => item.patterns.includes("*://stg.popup-quick.test/*"));
+  if (stgHostBindings.length !== 1 || stgHostBindings[0].envs !== "QA") throw new Error(`Changing the environment left the host in two places: ${JSON.stringify(stgHostBindings)}`);
+  await quickPopup.close();
+  quickPopup = await openQuickPopup("http://localhost:5599/app");
+  await quickPopup.locator("#otherToggle").click();
+  if (await quickPopup.locator("#otherToggle").getAttribute("aria-expanded") !== "true") throw new Error("'+ Outro nome' does not expose its expanded state");
+  await quickPopup.locator("#otherName").fill("HML");
+  await quickPopup.locator("#otherName").press("Enter");
+  await quickPopup.locator("#message", { hasText: "Salvo como HML." }).waitFor();
+  quickState = await readQuickWorkspace();
+  if (!quickState.products.some((item) => item.name === "localhost:5599") || !quickState.bindings.some((item) => item.envs === "HML" && item.patterns.includes("*://localhost:5599/*"))) throw new Error(`localhost with port was not saved as its own host: ${JSON.stringify(quickState)}`);
+  await quickPopup.close();
+  await options.evaluate(async (snapshot) => chrome.storage.local.set({ qtsWorkspaceV1: snapshot }), workspaceBeforeQuickPopup);
+  trace("popup one-click site setup (STAGE/PROD/QA/outro nome, localhost:porta, troca de ambiente) and B-0016 verified");
 
   // Deletion now goes through a themed <dialog> instead of window.confirm() — verify both the
   // Cancelar (no-op) and Excluir (removes) paths against one of the injected preview environments.
@@ -885,8 +951,20 @@ try {
   const profileBox = await profileAutomation.boundingBox();
   if (!profileBox || profileBox.width < 200 || profileBox.x < 0 || profileBox.x + profileBox.width > (profilePage.viewportSize()?.width || 1280)) throw new Error(`Usage profile card does not fit the viewport: ${JSON.stringify(profileBox)}`);
   await profileAutomation.click();
-  await profilePage.locator(".qts-tour-balloon .qts-tour-step").filter({ hasText: /Passo 1 de 4/ }).waitFor({ timeout: 10_000 }).catch((error) => { throw new Error("Quick 4-step tour did not start after the profile step closed", { cause: error }); });
+  await profilePage.locator(".qts-tour-balloon .qts-tour-step").filter({ hasText: /Passo 1 de 3/ }).waitFor({ timeout: 10_000 }).catch((error) => { throw new Error("Quick 3-step tour did not start after the profile step closed", { cause: error }); });
   if (await profilePage.locator("#qts-toolbar-host").locator("[data-profile]").count()) throw new Error("Profile step stayed open under the quick tour");
+  // No trophy card between quick steps: "Próximo" goes straight to the next balloon. Completing a
+  // quick step also counts in the Tutorial progress, which the Tutorial checks further down start
+  // from, so the progress is put back afterwards.
+  const tutorialBeforeQuickStep = await options.evaluate(async () => (await chrome.storage.local.get("qtsUiStateV1")).qtsUiStateV1?.tutorial || null);
+  await profilePage.locator(".qts-tour-balloon:visible [data-tour-done]").evaluate((button) => button.click());
+  await profilePage.locator(".qts-tour-balloon .qts-tour-step").filter({ hasText: /Passo 2 de 3/ }).waitFor({ timeout: 5_000 }).catch((error) => { throw new Error("Quick tour did not advance to step 2 on Próximo", { cause: error }); });
+  if (await profilePage.locator(".qts-tour-card").count()) throw new Error("Quick tour still shows a trophy card after each step");
+  await options.evaluate(async (tutorial) => {
+    const current = (await chrome.storage.local.get("qtsUiStateV1")).qtsUiStateV1 || {};
+    if (tutorial) current.tutorial = tutorial; else delete current.tutorial;
+    await chrome.storage.local.set({ qtsUiStateV1: current });
+  }, tutorialBeforeQuickStep);
   const pagesBeforeQuickSkip = context.pages().length;
   await profilePage.locator(".qts-tour-balloon:visible [data-tour-skip]").evaluate((button) => button.click());
   await profilePage.waitForTimeout(800); // a redirect would open a Settings tab within this window
@@ -1050,6 +1128,59 @@ try {
   const unnamedIconButtons = await host.locator("#qts-toolbar-host").evaluate((element) => [...element.shadowRoot.querySelectorAll("#bar button")].filter((button) => !button.getAttribute("aria-label") && !button.textContent.trim()).map((button) => button.id));
   if (unnamedIconButtons.length) throw new Error(`Icon-only bar buttons without an accessible name: ${unnamedIconButtons.join(",")}`);
   trace("grouped Tools menu verified (Essenciais + collapsed Avançado, search, keyboard, Esc, outside click, focus ring, named icon buttons)");
+  // Keyboard-only flow (B-0019, B7): "erro" + Enter opens the Error monitor (a name match beats the
+  // Simular HTTP synonym listed first), focus lands inside the panel instead of BODY, and Esc
+  // closes it even with focus back on the page.
+  await host.locator("#toolsButton").click();
+  await host.locator("#toolsMenu.isOpen").waitFor();
+  await host.locator("#toolsSearch").fill("erro");
+  await host.locator("#toolsSearch").press("Enter");
+  await host.locator(".qts-drawer").waitFor({ timeout: 5_000 });
+  const searchOpened = await host.locator("#qts-toolbar-host").evaluate((element) => ({
+    view: element.shadowRoot.getElementById("drawerHost")?.dataset.view || "",
+    title: element.shadowRoot.getElementById("drawerTitle")?.textContent || "",
+    focusInside: Boolean(element.shadowRoot.activeElement?.closest?.(".qts-drawer")),
+  }));
+  if (searchOpened.view !== "errorMonitor" || searchOpened.title !== "Monitor de erros") throw new Error(`Search "erro" + Enter did not open the Error monitor: ${JSON.stringify(searchOpened)}`);
+  if (!searchOpened.focusInside) throw new Error("Opening a panel left keyboard focus outside it");
+  await host.locator("#qts-toolbar-host").evaluate((element) => element.shadowRoot.activeElement?.blur());
+  await host.keyboard.press("Escape");
+  if (await host.locator(".qts-drawer").count()) throw new Error("Esc did not close the open panel while focus was on the page");
+  // Typed work is not discarded by one Esc: inside a text field the first Esc only leaves the
+  // field (focus on the panel heading), the second one closes the panel.
+  await host.locator("#toolsButton").click();
+  await host.locator("#reportBuilderMenuItem").click();
+  await host.locator("[data-report-title]").fill("Texto que não pode sumir");
+  await host.keyboard.press("Escape");
+  const afterFirstEsc = await host.locator("#qts-toolbar-host").evaluate((element) => ({ open: Boolean(element.shadowRoot.querySelector(".qts-drawer")), focus: element.shadowRoot.activeElement?.id || "", title: element.shadowRoot.querySelector("[data-report-title]")?.value || "" }));
+  if (!afterFirstEsc.open || afterFirstEsc.focus !== "drawerTitle" || afterFirstEsc.title !== "Texto que não pode sumir") throw new Error(`First Esc in a panel field discarded the typed work: ${JSON.stringify(afterFirstEsc)}`);
+  await host.keyboard.press("Escape");
+  if (await host.locator(".qts-drawer").count()) throw new Error("Second Esc did not close the panel");
+  trace("keyboard: search ranks the Error monitor first, panel takes focus, Esc leaves a field first and then closes from anywhere");
+  // 200% zoom on a 1280px screen is a 640px-wide viewport: the environment name must stay visible
+  // and the test-build badge must not paint over the Pass button. Measured in a separate tab so the
+  // main tab's viewport (used later by the Responsive View phone checks) is never resized.
+  const narrowPage = await context.newPage();
+  await narrowPage.goto(host.url());
+  await narrowPage.locator("#qts-toolbar-host .qts-environment-name").waitFor({ timeout: 10_000 });
+  for (const narrowWidth of [640, 800]) {
+    await narrowPage.setViewportSize({ width: narrowWidth, height: 720 });
+    await narrowPage.waitForTimeout(300); // one layout pass after the resize; nothing animates here
+    const narrowBar = await narrowPage.locator("#qts-toolbar-host").evaluate((element) => {
+      const root = element.shadowRoot;
+      const box = (node) => { const rect = node?.getBoundingClientRect(); return rect ? { left: rect.left, right: rect.right, width: rect.width, top: rect.top, bottom: rect.bottom } : null; };
+      const visible = (node) => Boolean(node) && getComputedStyle(node).display !== "none" && node.getBoundingClientRect().width > 0;
+      const pass = root.getElementById("passButton");
+      return { left: box(root.getElementById("left")), env: box(root.querySelector(".qts-environment-name")), badge: box(root.querySelector(".qts-test-environment-badge")), pass: visible(pass) ? box(pass) : null, right: box(root.getElementById("right")), viewport: window.innerWidth };
+    });
+    const overlaps = (a, b) => a && b && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    if (!narrowBar.env || narrowBar.env.width < 16 || narrowBar.env.right > narrowBar.left.right + 1 || narrowBar.env.left < narrowBar.left.left - 1) throw new Error(`Environment name is not visible on a ${narrowWidth}px bar: ${JSON.stringify(narrowBar)}`);
+    if (overlaps(narrowBar.badge, narrowBar.pass) || (narrowBar.badge && narrowBar.badge.right > narrowBar.left.right + 1)) throw new Error(`Test-build badge covers the bar buttons at ${narrowWidth}px: ${JSON.stringify(narrowBar)}`);
+    if (narrowBar.right.right > narrowBar.viewport + 1) throw new Error(`Bar buttons run off-screen at ${narrowWidth}px: ${JSON.stringify(narrowBar)}`);
+    await narrowPage.screenshot({ path: resolve(evidencePath, `extension-bar-${narrowWidth}px.png`), clip: { x: 0, y: 0, width: narrowWidth, height: 80 } });
+  }
+  await narrowPage.close();
+  trace("narrow bar (640/800px): environment name visible, test badge clear of Pass, buttons on screen");
   await host.locator("#qts-toolbar-host").evaluate((element) => { element.dataset.toolbarPosition = "left"; });
   const verticalAlignment = await host.locator("#qts-toolbar-host").evaluate((element) => {
     const shadow = element.shadowRoot;
@@ -1343,16 +1474,31 @@ try {
   // Sessão de Teste: starting it must show the visible, ticking indicator (never a silently
   // active mode); a status picked while it's running must show up in the finish summary;
   // Finalizar must open a drawer with the real duration/result, not a placeholder.
+  // The start step is an in-toolbar modal (was window.prompt): labelled field focused, Tab stays
+  // inside, and the item ID typed there survives into the summary.
   await host.locator("#toolsButton").click();
-  host.once("dialog", (dialog) => dialog.accept(""));
   await host.locator("#testSessionMenuItem").click();
+  const sessionStartField = host.locator("[data-session-item-id]");
+  await sessionStartField.waitFor({ timeout: 5_000 });
+  const sessionStartFocus = await host.locator("#qts-toolbar-host").evaluate((element) => element.shadowRoot.activeElement?.matches?.("[data-session-item-id]") === true);
+  if (!sessionStartFocus) throw new Error("Session start modal did not focus its item ID field");
+  for (let press = 0; press < 6; press += 1) await host.keyboard.press("Tab");
+  const focusStayedInModal = await host.locator("#qts-toolbar-host").evaluate((element) => Boolean(element.shadowRoot.activeElement?.closest?.(".qts-drawer")));
+  if (!focusStayedInModal) throw new Error("Tab escaped the session start modal");
+  await sessionStartField.fill("47257");
+  await host.screenshot({ path: resolve(evidencePath, "extension-session-start-modal.png"), fullPage: false });
+  await sessionStartField.press("Enter");
   await host.locator("#testSessionBar:not(.isHidden)").waitFor({ timeout: 5_000 });
   await host.waitForTimeout(2_100);
   const elapsedText = await host.locator("#testSessionElapsed").innerText();
   if (!/^00:0[1-3]$/.test(elapsedText)) throw new Error(`Sessão de Teste elapsed indicator did not tick: "${elapsedText}"`);
-  await host.locator("#toolsButton").click();
-  await host.locator("#statusMenuItem").click();
-  await host.locator('#qts-test-status-modal [data-status="fail"]').click();
+  // Regression (B-0017): Pass, Pass, Fail must all reach the summary, not only the last pick.
+  for (const pickedStatus of ["pass", "pass", "fail"]) {
+    await host.locator("#toolsButton").click();
+    await host.locator("#statusMenuItem").click();
+    await host.locator(`#qts-test-status-modal [data-status="${pickedStatus}"]`).click();
+    await host.locator("#qts-test-status-modal").waitFor({ state: "detached", timeout: 5_000 }).catch(() => {});
+  }
   await host.locator("#testSessionFinishButton").click();
   if (await host.locator("#testSessionBar:not(.isHidden)").count()) throw new Error("Sessão de Teste bar stayed visible after Finalizar");
   const sessionSummary = host.locator(".qts-drawer:has([data-session-scenario])");
@@ -1362,10 +1508,13 @@ try {
   const summaryBody = await sessionSummary.innerText();
   if (!/\d{2}:\d{2}/.test(summaryBody)) throw new Error(`Sessão de Teste summary is missing a real duration: ${summaryBody}`);
   if (!/Fail|Falha/i.test(summaryBody)) throw new Error(`Sessão de Teste summary did not carry the status picked during the session: ${summaryBody}`);
+  const statusCounts = await sessionSummary.locator("[data-session-status-counts]").innerText();
+  if (!/Pass 2/.test(statusCounts) || !/Fail 1/.test(statusCounts) || await sessionSummary.locator("[data-session-picks] li").count() !== 3) throw new Error(`Sessão de Teste summary did not keep every status (Pass, Pass, Fail): "${statusCounts}"`);
+  if (!summaryBody.includes("47257")) throw new Error("Sessão de Teste summary lost the item ID typed at start");
+  if (await sessionSummary.locator("[data-session-save]").count()) throw new Error("The session Salvar button (wrote a list nothing showed) came back");
   await sessionSummary.locator("[data-session-notes]").fill("Reproduzido em ambiente de QA.");
-  await sessionSummary.locator("[data-session-save]").click();
-  await host.getByText(/Sessão salva|Sesión guardada|Session saved/).waitFor({ timeout: 5_000 });
-  trace("Sessão de Teste verified (visible ticking indicator, status carried into summary, save persisted)");
+  await host.screenshot({ path: resolve(evidencePath, "extension-session-summary.png"), fullPage: false });
+  trace("Sessão de Teste verified (in-toolbar start modal, item ID kept, every status counted in the summary)");
 
   // Report Builder: "Criar relatório" from a finished (Fail) session must open pre-filled with
   // the scenario as title and "bug" as kind - the whole point is not retyping what's already
@@ -1378,6 +1527,9 @@ try {
   if (prefilledTitle !== "Fluxo de checkout com cupom expirado") throw new Error(`Report Builder did not inherit the session scenario as title: "${prefilledTitle}"`);
   const prefilledKind = await reportDrawer.locator("[data-report-kind]").inputValue();
   if (prefilledKind !== "bug") throw new Error(`Report Builder did not map a Fail session to kind "bug": "${prefilledKind}"`);
+  const prefilledActual = await reportDrawer.locator("[data-report-actual]").inputValue();
+  if (!/Pass 2/.test(prefilledActual) || !/Fail 1/.test(prefilledActual)) throw new Error(`Report Builder did not carry the session statuses: "${prefilledActual}"`);
+  if (await reportDrawer.locator("[data-report-severity]").inputValue() !== "") throw new Error("Report severity still defaults to a value instead of asking to choose");
   if (!(await reportDrawer.locator("[data-report-device]").count())) throw new Error("Report Builder is missing the tested device selector");
   if (!(await reportDrawer.locator("[data-report-export-pdf]").count())) throw new Error("Reports is missing the visual PDF export");
   await reportDrawer.locator(".qts-help-balloon").first().hover();
@@ -2635,7 +2787,7 @@ try {
   // Gherkin is now purely a view toggle here in the editor, on the exact same recorded steps.
   await host.locator("#stepsMode").selectOption("gherkin");
   await host.locator('[data-doc-step="0"] summary').click();
-  await host.locator('[data-doc-step="0"] [data-step-expected]').fill("Tela inicial disponível");
+  await host.locator('[data-doc-step="0"] [data-step-observed]').fill("Tela inicial disponível");
   await host.locator("#stepsSave").click();
   await host.locator("#stepsList .qts-card").first().waitFor();
   const stepsDownloadPromise = host.waitForEvent("download");
@@ -2643,6 +2795,11 @@ try {
   const stepsDownload = await stepsDownloadPromise;
   const stepsCsv = await readFile(await stepsDownload.path(), "utf8");
   if (!stepsCsv.includes("resultado esperado") || !stepsCsv.includes("Tela inicial disponível") || stepsCsv.includes("segredo-nao-exportar")) throw new Error("Step Recorder CSV format/security mismatch");
+  // Regression (B-0018): what the page showed is the OBSERVED result, never an "Então ... acontece"
+  // line; with no expected step marked, the scenario ends with an editable "Então" placeholder.
+  if (!stepsCsv.includes("resultado observado") || /Então[^\n]*Tela inicial disponível/.test(stepsCsv) || stepsCsv.includes("acontece") || !/Então <preencha o resultado esperado>/.test(stepsCsv)) throw new Error(`Step Recorder Gherkin CSV documents the observed result as expected behavior: ${stepsCsv}`);
+  const stepsCsvLines = stepsCsv.trim().split(/\r?\n/).map((line) => line.replace(/^"\d+",/, ""));
+  if (stepsCsvLines.some((line, index) => index > 1 && line === stepsCsvLines[index - 1])) throw new Error(`Step Recorder CSV repeats a step: ${stepsCsv}`);
   await host.locator("#macroText").fill("");
   await host.locator("#stepsList .qts-card").first().locator('[data-action="replay"]').click();
   await host.waitForFunction(() => document.querySelector("#macroText")?.value === "produto 123");
@@ -2760,8 +2917,9 @@ try {
   // background.js). It should now resume on its own, with its elapsed time and any status already
   // picked, the same tab-scoped chrome.storage.session pattern as the two tests above.
   await host.locator("#toolsButton").click();
-  host.once("dialog", (dialog) => dialog.accept(""));
   await host.locator("#testSessionMenuItem").click();
+  await host.locator("[data-session-item-id]").fill("RELOAD-9");
+  await host.locator("[data-session-item-id]").press("Enter");
   await host.locator("#testSessionBar:not(.isHidden)").waitFor({ timeout: 5_000 });
   await host.locator("#toolsButton").click();
   await host.locator("#statusMenuItem").click();
@@ -2789,6 +2947,7 @@ try {
   await resumedSummary.locator("[data-session-scenario]").waitFor();
   const resumedSummaryBody = await resumedSummary.innerText();
   if (!/Pass/i.test(resumedSummaryBody)) throw new Error(`Sessão de Teste resumed after reload but lost the status picked before it: ${resumedSummaryBody}`);
+  if (!resumedSummaryBody.includes("RELOAD-9")) throw new Error("Sessão de Teste lost the item ID across the reload");
   await host.locator("#drawerClose").click();
   trace("Sessão de Teste survives reload (elapsed time and picked status kept, resumes without user action)");
 
@@ -3380,9 +3539,11 @@ try {
   if (await options.locator("#onboardingWizardTemplate").count()) throw new Error("'Usar template completo' is still in the wizard footer");
   if (await options.locator("#onboardingWizardBack").isVisible()) throw new Error("Voltar should be hidden on step 1");
   if (await options.locator("#onboardingWizardTitle").innerText() !== "Qual empresa você vai testar?") throw new Error("Wizard step 1 is not the client question");
-  if (await options.locator("#onboardingWizardEyebrow").textContent() !== "Passo 1 de 5: Cliente") throw new Error(`Wizard eyebrow is wrong: ${await options.locator("#onboardingWizardEyebrow").textContent()}`);
+  if (await options.locator("#onboardingWizardEyebrow").textContent() !== "Passo 1 de 4: Cliente") throw new Error(`Wizard eyebrow is wrong: ${await options.locator("#onboardingWizardEyebrow").textContent()}`);
   if (!(await options.locator("#onboardingWizardBody .wizardExample").innerText()).includes("Bankeiro")) throw new Error("Wizard client step has no example");
-  if (await options.locator("#onboardingWizard [data-wizard-dot]").count() !== 5) throw new Error("Wizard should show 5 steps (Cliente, Produto, Onde a barra aparece, Ambientes, Revisão)");
+  // Usability round 2026-12-28: the scope question left the wizard (it inherits the first-run choice).
+  if (await options.locator("#onboardingWizard [data-wizard-dot]").count() !== 4) throw new Error("Wizard should show 4 steps (Cliente, Produto, Ambientes, Revisão)");
+  if (await options.locator("#onboardingWizard [data-wizard-dot]").filter({ hasText: "Onde a barra aparece" }).count()) throw new Error("Wizard still asks where the bar appears");
   if (await options.locator("#onboardingWizard [data-wizard-dot]").filter({ hasText: "Projeto" }).count()) throw new Error("Wizard still asks for Projeto");
   // "Ver um exemplo pronto" writes fictitious data, so it must ask first (cancelled here).
   await options.locator("#wizardUseTemplate").click();
@@ -3405,14 +3566,7 @@ try {
   if (!(await options.locator("#onboardingWizardBody .wizardExample").innerText()).includes("Uzzipay")) throw new Error("Wizard product step has no example");
   await options.locator("#wizardProductName").fill("Produto Smoke Wizard");
   await options.locator("#wizardProductName").press("Enter");
-  if (await options.locator("#onboardingWizardTitle").innerText() !== "Onde a barra deve aparecer?") throw new Error("Wizard step 3 is not the scope question");
-  // "Todos os sites" must not promise client/product on the bar (toolbar.js shows "Todos os sites").
-  if (!(await options.locator('label.wizardScopeOption:has(input[value="all"])').innerText()).includes("A barra aparece em qualquer site que você abrir, com o nome Todos os sites.")) throw new Error("'Todos os sites' option promises something the bar does not show");
-  await options.locator("#onboardingWizardNext").click();
-  if (!(await options.locator("#wizardScopeError").isVisible())) throw new Error("Wizard advanced without a scope choice");
-  await options.locator('label.wizardScopeOption:has(input[value="environments"])').click();
-  await options.locator("#onboardingWizardNext").click();
-  if (await options.locator("#onboardingWizardTitle").innerText() !== "Crie os ambientes e informe os endereços") throw new Error("Wizard step 4 is not the environments step");
+  if (await options.locator("#onboardingWizardTitle").innerText() !== "Crie os ambientes e informe os endereços") throw new Error("Wizard step 3 is not the environments step");
   if (await options.locator("[data-wizard-env-remove]").count()) throw new Error("'Remover ambiente' shown while there is a single environment");
   const firstEnvCard = options.locator("[data-wizard-env-card]").first();
   await firstEnvCard.locator("[data-wizard-env-name]").fill("STG Smoke Wizard");
@@ -3424,12 +3578,12 @@ try {
   await firstEnvCard.locator("[data-wizard-env-url]").fill("nao e um site");
   await firstEnvCard.locator("[data-wizard-env-url-add]").click();
   if (!(await options.locator("[id^='wizardEnvUrlError-']").first().isVisible())) throw new Error("Invalid URL did not show an inline error");
-  // Inner page pasted: ask before limiting the bar to /login, then widen to the whole site.
+  // Inner page pasted: whole site by default, no blocking question; the path-only option stays folded.
+  if (!(await options.locator("[data-wizard-env-card] details:not([open]) [data-wizard-env-keep-path]").count())) throw new Error("Path-only option is not folded inside the environment card");
   await options.locator("[data-wizard-env-card] [data-wizard-env-url]").first().fill("https://stg.smoke-wizard-teste.com/login?x=1");
   await options.locator("[data-wizard-env-card] [data-wizard-env-url-add]").first().click();
-  if (!(await options.locator(".wizardUrlNarrow").innerText()).includes("A barra só vai aparecer nas páginas que começam com /login.")) throw new Error("Inner-page URL did not warn that it limits the bar");
-  await options.locator("[data-wizard-url-wide]").click();
-  if (await options.locator("[data-wizard-env-card]").first().locator(".patternPill code").innerText() !== "https://stg.smoke-wizard-teste.com/*") throw new Error("'Usar o site inteiro' did not turn the address into a site-wide pattern");
+  if (await options.locator(".wizardUrlNarrow").count()) throw new Error("Inner-page URL still asks 'site inteiro ou só esse caminho'");
+  if (await options.locator("[data-wizard-env-card]").first().locator(".patternPill code").innerText() !== "https://stg.smoke-wizard-teste.com/*") throw new Error("Inner-page URL did not default to the whole site");
   await options.locator("#wizardEnvAddAnother").click();
   const secondEnvCard = options.locator("[data-wizard-env-card]").nth(1);
   await secondEnvCard.locator("[data-wizard-env-name]").fill("QA Smoke Wizard");
@@ -3469,7 +3623,7 @@ try {
   if (!(await options.locator("#wizardCsvMessage-testAccounts").innerText()).includes("1")) throw new Error("Wizard CSV import did not report 1 imported row");
   await options.locator("#onboardingWizardNext").click();
   if (await options.locator("#onboardingWizard[open]").count()) throw new Error("Onboarding wizard did not close from the completion screen");
-  const wizardResult = await options.evaluate(async () => {
+  const wizardResult = await options.evaluate(async (scopeBefore) => {
     const created = await window.QTS_STORAGE.getWorkspace();
     const scope = (await chrome.storage.local.get("qtsSiteScopeV1")).qtsSiteScopeV1;
     const client = created.clients.find((item) => item.name === "Cliente Smoke Wizard");
@@ -3488,14 +3642,18 @@ try {
       stgBindingWidened: binding(stg, "https://stg.smoke-wizard-teste.com/*"),
       qaBindingFromPendingInput: binding(qa, "https://qa.smoke-wizard-teste.com/*"),
       hmlBindingFromPendingInput: binding(hml, "*://hml.smoke-wizard-teste.com/*"),
-      scopeEnvironments: scope?.mode === "environments",
+      scopeUntouched: JSON.stringify(scope ?? null) === JSON.stringify(scopeBefore ?? null),
       csvAccount: created.testAccounts.some((account) => account.label === "Conta Smoke CSV" && account.username === "csv-smoke@exemplo.com" && account.environmentIds.includes(stg?.id)),
     };
-  });
+  }, scopeBeforeWizard);
   if (Object.values(wizardResult).some((value) => value !== true)) throw new Error(`Onboarding wizard (environments path) did not persist what it showed: ${JSON.stringify(wizardResult)}`);
 
   // "Todos os sites" path: existing client picked from its chip, new product, no environment step.
   const environmentCountBeforeAllSites = await options.evaluate(async () => (await window.QTS_STORAGE.getWorkspace()).environments.length);
+  // The wizard inherits "Todos os sites" from the stored scope (set by the first-run question).
+  await options.evaluate(() => chrome.storage.local.set({ qtsSiteScopeV1: { mode: "all", patterns: [] } }));
+  await options.waitForFunction(() => document.querySelector('input[name="scopeMode"][value="all"]')?.checked === true);
+  if (await options.locator("#workspaceWizard").isVisible()) throw new Error("'Todos os sites' still nudges the user to create client and product");
   await options.locator("#openOnboardingWizard").click();
   await options.locator("#onboardingWizard[open]").waitFor();
   await options.locator("[data-wizard-pick-client]", { hasText: "Cliente Smoke Wizard" }).click();
@@ -3504,9 +3662,7 @@ try {
   if (!(await options.locator("[data-wizard-pick-product]", { hasText: "Produto Smoke Wizard" }).count())) throw new Error("Existing products of the picked client are not offered");
   await options.locator("#wizardProductName").fill("Produto Smoke Todos");
   await options.locator("#onboardingWizardNext").click();
-  await options.locator('label.wizardScopeOption:has(input[value="all"])').click();
-  if (await options.locator("#onboardingWizardEyebrow").textContent() !== "Passo 3 de 4: Onde a barra aparece") throw new Error("Choosing 'Todos os sites' did not drop the environments step");
-  await options.locator("#onboardingWizardNext").click();
+  if (await options.locator("#onboardingWizardEyebrow").textContent() !== "Passo 3 de 3: Revisão") throw new Error("'Todos os sites' did not drop the environments step");
   const allSitesSentence = "Cliente Cliente Smoke Wizard e produto Produto Smoke Todos cadastrados. A barra vai aparecer em todos os sites, com o nome Todos os sites.";
   if (!(await options.locator("#onboardingWizardBody .wizardSummary").innerText()).includes(allSitesSentence)) throw new Error("All-sites review sentence is wrong");
   if (await options.locator("#onboardingWizardBody .wizardBarPreviewStrip.isAllSites").innerText() !== "Todos os sites") throw new Error("All-sites review does not preview the 'Todos os sites' bar");
@@ -3539,7 +3695,7 @@ try {
   }, scopeBeforeWizard);
   await options.waitForFunction((mode) => document.querySelector(`input[name="scopeMode"][value="${mode === "all" ? "all" : "environments"}"]`)?.checked === true, scopeBeforeWizard?.mode || "environments");
   // WIZARD_SMOKE_END
-  trace("onboarding wizard verified (Cliente->Produto->Onde aparece->Ambientes com URLs->Revisão, both scope paths, inner-page URL prompt, pending URLs kept, Esc confirm, CSV template download and import, all persisted)");
+  trace("onboarding wizard verified (Cliente->Produto->Ambientes com URLs->Revisão, scope inherited on both paths, inner-page URL widened to the whole site, pending URLs kept, Esc confirm, CSV template download and import, all persisted)");
 
   // Evidence recording survives a page reload (founder report 2026-10-08: "clicando recarrega a
   // pagina a gravacao e interrompida"). The capture runs in the extension's own recorder window,

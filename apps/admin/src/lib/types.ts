@@ -187,7 +187,8 @@ export interface LegalRegistration {
 }
 
 export interface DashboardMetrics {
-  monthlyRecurringRevenueMinor: number;
+  // Minor units per lowercase currency code, e.g. { brl: 3900, usd: 900 }.
+  monthlyRecurringRevenueByCurrency: Record<string, number>;
   activeSubscriptions: number;
   trialingSubscriptions: number;
   vouchersRedeemed: number;

@@ -2,7 +2,7 @@ import { getDashboardMetrics } from "../lib/api";
 import { useAsyncData } from "../lib/useAsyncData";
 
 const METRIC_LABELS: Record<string, string> = {
-  monthlyRecurringRevenueMinor: "MRR estimado",
+  monthlyRecurringRevenueByCurrency: "MRR estimado",
   activeSubscriptions: "Assinaturas ativas",
   trialingSubscriptions: "Em trial",
   vouchersRedeemed: "Vouchers resgatados",
@@ -11,6 +11,14 @@ const METRIC_LABELS: Record<string, string> = {
   qualifiedReferrals: "Indicações qualificadas",
   totalUsers: "Usuários cadastrados",
 };
+
+function formatMoneyByCurrency(totals: Record<string, number>): string {
+  const entries = Object.entries(totals);
+  if (!entries.length) return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(0);
+  return entries
+    .map(([currency, minor]) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: currency.toUpperCase() }).format(minor / 100))
+    .join(" · ");
+}
 
 export function DashboardPage() {
   const { data, error, loading } = useAsyncData(getDashboardMetrics);
@@ -29,7 +37,7 @@ export function DashboardPage() {
         <div className="qa-metrics-grid">
           {Object.entries(data).map(([key, value]) => (
             <div key={key} className="qa-metric-card">
-              <div className="value">{key === "monthlyRecurringRevenueMinor" ? new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value / 100) : value}</div>
+              <div className="value">{typeof value === "object" ? formatMoneyByCurrency(value) : value}</div>
               <div className="label">{METRIC_LABELS[key] ?? key}</div>
             </div>
           ))}

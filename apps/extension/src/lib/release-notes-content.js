@@ -9,6 +9,30 @@
 window.QTS_RELEASE_NOTES = (() => {
   const NOTES = Object.freeze([
     {
+      version: "1.4.58",
+      "pt-BR": [
+        "Configurar o seu site ficou com 1 clique: abra o site, clique no ícone e escolha STAGE, PROD, QA ou outro nome. Produto e cliente são criados sozinhos; o resto fica em Avançado.",
+        "Sessão de teste guarda todos os status (Pass 2, Fail 1), o ID do item e os erros HTTP vistos, e o relatório já vem preenchido com isso.",
+        "Roteiros de teste: o que a tela mostrou vira Resultado observado, e o Então fica para você escrever o resultado esperado. Copiar como .feature.",
+        "Teclado: Esc fecha o painel (com texto digitado, o primeiro Esc só sai do campo), o foco entra no painel aberto e a busca abre o melhor resultado.",
+        "Screenshot avisa o nome do arquivo, tour rápido em 3 passos e um nome só para cada ferramenta.",
+      ],
+      en: [
+        "Setting up your site now takes 1 click: open the site, click the icon and pick STAGE, PROD, QA or another name. Product and client are created for you; the rest is under Advanced.",
+        "Test session keeps every status (Pass 2, Fail 1), the item ID and the HTTP errors seen, and the report comes prefilled with them.",
+        "Test Scenarios: what the screen showed becomes Observed result, and Then is left for you to write the expected result. Copy as .feature.",
+        "Keyboard: Esc closes the panel (with typed text, the first Esc only leaves the field), focus moves into the open panel and search opens the best match.",
+        "Screenshot shows the file name, quick tour in 3 steps and one name per tool.",
+      ],
+      es: [
+        "Configurar tu sitio ahora es 1 clic: abre el sitio, haz clic en el icono y elige STAGE, PROD, QA u otro nombre. Producto y cliente se crean solos; el resto queda en Avanzado.",
+        "La sesión de prueba guarda todos los estados (Pass 2, Fail 1), el ID del ítem y los errores HTTP vistos, y el informe ya viene completado con eso.",
+        "Guiones de prueba: lo que mostró la pantalla pasa a Resultado observado, y el Entonces queda para que escribas el resultado esperado. Copiar como .feature.",
+        "Teclado: Esc cierra el panel (con texto escrito, el primer Esc solo sale del campo), el foco entra en el panel abierto y la búsqueda abre el mejor resultado.",
+        "La captura avisa el nombre del archivo, tour rápido en 3 pasos y un solo nombre para cada herramienta.",
+      ],
+    },
+    {
       version: "1.4.57",
       "pt-BR": [
         "Menu Ferramentas mais simples: as 8 ferramentas do dia a dia ficam em Essenciais e o resto em Avançado, a um clique. Nenhuma ferramenta foi removida e a busca continua achando todas.",

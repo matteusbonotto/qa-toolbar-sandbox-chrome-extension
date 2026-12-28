@@ -64,28 +64,53 @@ export async function setPlanFeatureValue(planId: string, featureId: string, val
 }
 
 // ---------- Dashboard ----------
+// List-price MRR per currency. A subscription without a paid invoice yet counts in the base currency.
+export function monthlyRecurringRevenue(
+  subscriptions: { status: string; provider_price_id: string; provider_subscription_id?: string | null }[],
+  priceById: Map<string, { billing_cycle: string; amount_minor: number; currency: string; currency_amounts?: unknown }>,
+  currencyBySubscription: Map<string, string>,
+): Record<string, number> {
+  const totals: Record<string, number> = {};
+  for (const subscription of subscriptions) {
+    const price = priceById.get(subscription.provider_price_id);
+    if (subscription.status !== "active" || !price) continue;
+    const currency = currencyBySubscription.get(subscription.provider_subscription_id ?? "") ?? price.currency;
+    const amount = currency === price.currency
+      ? Number(price.amount_minor)
+      : Number((price.currency_amounts as Record<string, unknown> | null)?.[currency] ?? 0);
+    if (!amount) continue;
+    totals[currency] = (totals[currency] ?? 0) + (price.billing_cycle === "yearly" ? Math.round(amount / 12) : amount);
+  }
+  return totals;
+}
+
 export async function getDashboardMetrics(): Promise<DashboardMetrics> {
   const client = requireClient();
-  const [subscriptions, prices, vouchers, licenses, referrals, profiles] = await Promise.all([
-    client.from("subscriptions").select("status,provider_price_id", { count: "exact" }),
-    client.from("stripe_prices").select("provider_price_id,billing_cycle,amount_minor,currency").eq("is_active", true),
+  const [subscriptions, prices, vouchers, licenses, referrals, profiles, paidInvoices] = await Promise.all([
+    client.from("subscriptions").select("status,provider_price_id,provider_subscription_id", { count: "exact" }),
+    client.from("stripe_prices").select("*").eq("is_active", true),
     client.from("vouchers").select("status", { count: "exact" }),
     client.from("license_activations").select("revoked_at", { count: "exact" }).is("revoked_at", null),
     client.from("referrals").select("status", { count: "exact" }).in("status", ["qualified", "rewarded"]),
     client.from("profiles").select("id", { count: "exact", head: true }),
+    // A Price serves brl/usd/eur (D-0006); the currency a subscription really pays comes from its invoices.
+    client.from("payment_events").select("provider_subscription_id,currency").eq("event_type", "invoice.paid")
+      .not("provider_subscription_id", "is", null).order("created_at", { ascending: false }).limit(1000),
   ]);
-  for (const result of [subscriptions, prices, vouchers, licenses, referrals, profiles]) {
+  for (const result of [subscriptions, prices, vouchers, licenses, referrals, profiles, paidInvoices]) {
     if (result.error) throw result.error;
   }
   const subs = subscriptions.data ?? [];
   const priceById = new Map((prices.data ?? []).map((price) => [price.provider_price_id, price]));
   const vList = vouchers.data ?? [];
+  const currencyBySubscription = new Map<string, string>();
+  for (const event of paidInvoices.data ?? []) {
+    if (event.provider_subscription_id && event.currency && !currencyBySubscription.has(event.provider_subscription_id)) {
+      currencyBySubscription.set(event.provider_subscription_id, event.currency);
+    }
+  }
   return {
-    monthlyRecurringRevenueMinor: subs.filter((subscription) => subscription.status === "active").reduce((total, subscription) => {
-      const price = priceById.get(subscription.provider_price_id);
-      if (!price) return total;
-      return total + (price.billing_cycle === "yearly" ? Math.round(Number(price.amount_minor) / 12) : Number(price.amount_minor));
-    }, 0),
+    monthlyRecurringRevenueByCurrency: monthlyRecurringRevenue(subs, priceById, currencyBySubscription),
     activeSubscriptions: subs.filter((s) => s.status === "active").length,
     trialingSubscriptions: subs.filter((s) => s.status === "trialing").length,
     vouchersRedeemed: vList.filter((v) => v.status === "used").length,

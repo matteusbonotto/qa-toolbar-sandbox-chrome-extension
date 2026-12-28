@@ -184,7 +184,7 @@
       group: "inspection",
       title: "Force HTTP",
       short: "Simula respostas de erro (400, 404, 500...) sob demanda.",
-      instructions: "Abra o Force HTTP, escolha o status de erro desejado e confirme. A próxima requisição de rede retorna esse status, para testar como a tela reage a falhas sem derrubar o backend de verdade.",
+      instructions: "Abra o Simular HTTP, escolha o status de erro desejado e confirme. A próxima requisição de rede retorna esse status, para testar como a tela reage a falhas sem derrubar o backend de verdade.",
       tip: "A regra vale só pra próxima requisição - se a tela não reagir, confirme se a chamada realmente foi disparada depois de configurar.",
       example: "Ex.: force um 500 na próxima chamada de checkout pra conferir se a tela mostra uma mensagem de erro decente, em vez de travar em branco - sem precisar derrubar o servidor de verdade.",
       screenshot: "tutorial-assets/forceHttp.png",
@@ -302,7 +302,7 @@
     {
       key: "stepsRecorder",
       group: "productivity",
-      title: "Gravador de Passos",
+      title: "Roteiros de teste",
       short: "Registra o caminho do teste como passos numerados ou Gherkin, com resultado esperado.",
       instructions: "Escolha o dispositivo e grave somente os passos, passos com vídeo ou passos com GIF. Depois revise em formato numerado ou Gherkin, repita o fluxo pelo executor seguro, exporte o CSV ou abra um relatório já preenchido.",
       tip: "Vídeo e GIF usam o gravador local de evidências. Campos sensíveis nunca têm valores registrados nem são repetidos.",

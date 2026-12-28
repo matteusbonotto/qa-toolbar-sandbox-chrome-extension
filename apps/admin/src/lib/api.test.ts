@@ -69,3 +69,25 @@ describe("manual access grant ignores the automatic free trial", () => {
     expect(calls.some((call) => call.table === "entitlement_grants" && call.method === "insert")).toBe(true);
   });
 });
+
+describe("dashboard MRR per currency (D-0006)", () => {
+  it("counts each active subscription in the currency its invoices were paid in", async () => {
+    results.set("subscriptions", [{ data: [
+      { status: "active", provider_price_id: "price_m", provider_subscription_id: "sub_brl" },
+      { status: "active", provider_price_id: "price_m", provider_subscription_id: "sub_usd" },
+      { status: "active", provider_price_id: "price_y", provider_subscription_id: "sub_new" },
+      { status: "canceled", provider_price_id: "price_m", provider_subscription_id: "sub_old" },
+    ], error: null }]);
+    results.set("stripe_prices", [{ data: [
+      { provider_price_id: "price_m", billing_cycle: "monthly", amount_minor: 1900, currency: "brl", currency_amounts: { usd: 500, eur: 500 } },
+      { provider_price_id: "price_y", billing_cycle: "yearly", amount_minor: 18200, currency: "brl", currency_amounts: { usd: 4800 } },
+    ], error: null }]);
+    results.set("payment_events", [{ data: [
+      { provider_subscription_id: "sub_usd", currency: "usd" },
+      { provider_subscription_id: "sub_brl", currency: "brl" },
+      { provider_subscription_id: "sub_usd", currency: "brl" },
+    ], error: null }]);
+    const metrics = await api.getDashboardMetrics();
+    expect(metrics.monthlyRecurringRevenueByCurrency).toEqual({ brl: 1900 + Math.round(18200 / 12), usd: 500 });
+  });
+});

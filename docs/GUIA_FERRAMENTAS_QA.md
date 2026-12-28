@@ -46,9 +46,20 @@ Nenhuma ferramenta foi removida; o menu só passou a mostrar primeiro o que se u
    janela do passo 2 fecha (antes os dois abriam juntos e a janela cobria o tour). Pular não abre o
    tour de Configurações. O tutorial completo continua em **Configurações → Tutorial**.
 
-Para usar no seu próprio site: abra a página, clique no ícone da extensão e escolha **Produto**,
-**Ambientes** e **Salvar**. Regra de correspondência e exibição ficam em **Avançado**. O produto de
-demonstração (Toolbar / Sandbox / STAGE) nunca vem selecionado para uma URL real.
+Para usar no seu próprio site: abra a página, clique no ícone da extensão e, em **Este site é:**,
+escolha **STAGE**, **PROD**, **QA** ou **+ Outro nome**. Um clique salva o host inteiro (com porta,
+ex.: `localhost:3000`) como aquele ambiente e recarrega a aba. Sem produto, ele é criado com o nome
+do site (`stg.loja.com` vira o produto `loja.com`, para STAGE e PROD do mesmo site ficarem juntos).
+Se o site já está salvo, o popup mostra "Já salvo como PROD" e outro clique troca o ambiente.
+Produto, ambientes múltiplos, regra de correspondência e exibição ficam em **Avançado**. O produto
+de demonstração (Toolbar / Sandbox / Sandbox, ambiente STAGE) nunca vem selecionado e o ambiente
+de demonstração não aparece na lista. Workspaces criados antes desta mudança mantêm o ambiente de
+demonstração com o nome QA quando uma URL do usuário usa esse ambiente ou já existe um STAGE próprio.
+
+O **Criar workspace** (Configurações → Workspace) não pergunta mais onde a barra aparece: herda
+a escolha do primeiro acesso (muda em **Barra e aparência**). Endereço de página interna vale para
+o site inteiro; limitar a um caminho fica em **Só uma parte do site?**. Em **Todos os sites**, o
+aviso para criar cliente e produto não aparece.
 
 ## Disponibilidade por plano
 

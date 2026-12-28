@@ -1087,6 +1087,8 @@
 
 .qts-billing-toggle-row {
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--qts-space-3);
   justify-content: center;
   margin-bottom: var(--qts-space-5);
 }

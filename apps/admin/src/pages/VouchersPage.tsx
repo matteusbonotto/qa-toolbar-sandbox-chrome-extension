@@ -273,7 +273,7 @@ export function VouchersPage() {
             <>
               <select aria-label="Modo de desconto" value={voucherDiscountMode} onChange={(e) => setVoucherDiscountMode(e.target.value as DiscountMode)}>
                 <option value="percent">Percentual (%)</option>
-                <option value="amount">Valor fixo (R$)</option>
+                <option value="amount">Valor fixo (R$, só vale em pagamento em reais)</option>
               </select>
               <input
                 aria-label="Valor do desconto"
@@ -376,7 +376,7 @@ export function VouchersPage() {
             <>
               <select aria-label="Modo de desconto" value={campaignDiscountMode} onChange={(e) => setCampaignDiscountMode(e.target.value as DiscountMode)}>
                 <option value="percent">Percentual (%)</option>
-                <option value="amount">Valor fixo (R$)</option>
+                <option value="amount">Valor fixo (R$, só vale em pagamento em reais)</option>
               </select>
               <input
                 aria-label="Valor do desconto"

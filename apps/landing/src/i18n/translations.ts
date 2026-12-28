@@ -152,6 +152,10 @@ export interface Dictionary {
     voucherErrorInvalid: string;
     voucherAlreadyRedeemed: string;
     voucherPlanMismatch: string;
+    voucherCurrencyMismatch: string;
+    currencyNotAvailable: string;
+    currencyLabel: string;
+    currencyNames: { brl: string; usd: string; eur: string };
     voucherPreviewBadge: string;
     voucherPreviewLifetime: string;
     voucherPreviewDays: string;
@@ -733,6 +737,10 @@ const pt: Dictionary = {
     voucherErrorInvalid: "Voucher inválido, expirado ou esgotado. Confira o código.",
     voucherAlreadyRedeemed: "Este voucher já foi resgatado nesta conta.",
     voucherPlanMismatch: "Esse voucher é para outro plano. Escolha o plano indicado abaixo.",
+    voucherCurrencyMismatch: "Esse voucher de valor fixo vale só para pagamento em reais. Troque a moeda para R$ ou use outro voucher.",
+    currencyNotAvailable: "Esse plano não pode ser pago nessa moeda agora. Escolha outra moeda.",
+    currencyLabel: "Moeda",
+    currencyNames: { brl: "Real brasileiro", usd: "Dólar americano", eur: "Euro" },
     voucherPreviewBadge: "Voucher válido",
     voucherPreviewLifetime: "Acesso vitalício ao plano {plan}.",
     voucherPreviewDays: "{days} dias grátis no plano {plan}.",
@@ -1417,6 +1425,10 @@ const es: Dictionary = {
     voucherErrorInvalid: "Voucher inválido, expirado o agotado. Revisa el código.",
     voucherAlreadyRedeemed: "Este voucher ya se canjeó en esta cuenta.",
     voucherPlanMismatch: "Este voucher es para otro plan. Elige el plan indicado abajo.",
+    voucherCurrencyMismatch: "Este voucher de monto fijo solo vale para pagos en reales. Cambia la moneda a R$ o usa otro voucher.",
+    currencyNotAvailable: "Este plan no se puede pagar en esta moneda ahora. Elige otra moneda.",
+    currencyLabel: "Moneda",
+    currencyNames: { brl: "Real brasileño", usd: "Dólar estadounidense", eur: "Euro" },
     voucherPreviewBadge: "Voucher válido",
     voucherPreviewLifetime: "Acceso vitalicio al plan {plan}.",
     voucherPreviewDays: "{days} días gratis en el plan {plan}.",
@@ -2101,6 +2113,10 @@ const en: Dictionary = {
     voucherErrorInvalid: "Invalid, expired or sold-out voucher. Check the code.",
     voucherAlreadyRedeemed: "This voucher was already redeemed on this account.",
     voucherPlanMismatch: "This voucher is for a different plan. Pick the plan shown below.",
+    voucherCurrencyMismatch: "This fixed-amount voucher only works when paying in Brazilian reais. Switch the currency to R$ or use another voucher.",
+    currencyNotAvailable: "This plan cannot be paid in this currency right now. Pick another currency.",
+    currencyLabel: "Currency",
+    currencyNames: { brl: "Brazilian real", usd: "US dollar", eur: "Euro" },
     voucherPreviewBadge: "Valid voucher",
     voucherPreviewLifetime: "Lifetime access to the {plan} plan.",
     voucherPreviewDays: "{days} free days on the {plan} plan.",

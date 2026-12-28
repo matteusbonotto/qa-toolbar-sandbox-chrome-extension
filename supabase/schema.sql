@@ -138,6 +138,22 @@ create table if not exists public.payment_customers (
   updated_at timestamptz not null default now()
 );
 
+-- Formato de stripe_prices.currency_amounts: {"usd": 500, "eur": 500} (ISO minúsculo -> centavos > 0).
+create or replace function public.valid_currency_amounts(amounts jsonb)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select jsonb_typeof(amounts) = 'object' and not exists (
+    select 1 from jsonb_each(amounts) as entry(key, value)
+    where entry.key !~ '^[a-z]{3}$'
+      or jsonb_typeof(entry.value) <> 'number'
+      or (entry.value::text)::numeric <= 0
+      or (entry.value::text)::numeric <> trunc((entry.value::text)::numeric)
+  );
+$$;
+
 create table if not exists public.stripe_prices (
   id uuid primary key default gen_random_uuid(),
   plan_id uuid not null references public.plans(id) on delete cascade,
@@ -145,6 +161,8 @@ create table if not exists public.stripe_prices (
   provider_price_id text not null unique check (provider_price_id ~ '^price_[A-Za-z0-9]+$'),
   currency text not null default 'brl' check (currency ~ '^[a-z]{3}$'),
   amount_minor bigint not null check (amount_minor > 0),
+  -- Valores do mesmo Price em outras moedas (currency_options no Stripe). Base fica em currency.
+  currency_amounts jsonb not null default '{}'::jsonb constraint stripe_prices_currency_amounts_check check (public.valid_currency_amounts(currency_amounts)),
   is_active boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -160,6 +178,7 @@ create table if not exists public.checkout_sessions (
   provider_session_id text unique check (provider_session_id is null or provider_session_id ~ '^cs_'),
   checkout_url text,
   status text not null default 'creating' check (status in ('creating', 'open', 'complete', 'expired', 'failed')),
+  currency text not null default 'brl' constraint checkout_sessions_currency_check check (currency ~ '^[a-z]{3}$'),
   expires_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -1341,7 +1360,8 @@ create or replace function public.configure_stripe_price(
   plan_key_input text,
   billing_cycle_input text,
   provider_price_id_input text,
-  amount_minor_input bigint
+  amount_minor_input bigint,
+  currency_amounts_input jsonb default '{}'::jsonb
 )
 returns uuid
 language plpgsql
@@ -1354,21 +1374,23 @@ declare
 begin
   select id into target_plan_id from public.plans where key = plan_key_input and is_active;
   if target_plan_id is null or billing_cycle_input not in ('monthly', 'yearly')
-    or provider_price_id_input !~ '^price_[A-Za-z0-9]+$' or amount_minor_input <= 0 then
+    or provider_price_id_input !~ '^price_[A-Za-z0-9]+$' or amount_minor_input <= 0
+    or currency_amounts_input is null or not public.valid_currency_amounts(currency_amounts_input) then
     raise exception 'invalid_stripe_price_configuration';
   end if;
-  insert into public.stripe_prices (plan_id, billing_cycle, provider_price_id, amount_minor, is_active)
-  values (target_plan_id, billing_cycle_input, provider_price_id_input, amount_minor_input, true)
+  insert into public.stripe_prices (plan_id, billing_cycle, provider_price_id, amount_minor, currency_amounts, is_active)
+  values (target_plan_id, billing_cycle_input, provider_price_id_input, amount_minor_input, currency_amounts_input, true)
   on conflict (plan_id, billing_cycle) do update set
     provider_price_id = excluded.provider_price_id,
     amount_minor = excluded.amount_minor,
+    currency_amounts = excluded.currency_amounts,
     is_active = true
   returning id into configured_id;
   return configured_id;
 end;
 $$;
-revoke all on function public.configure_stripe_price(text, text, text, bigint) from public, anon, authenticated;
-grant execute on function public.configure_stripe_price(text, text, text, bigint) to service_role;
+revoke all on function public.configure_stripe_price(text, text, text, bigint, jsonb) from public, anon, authenticated;
+grant execute on function public.configure_stripe_price(text, text, text, bigint, jsonb) to service_role;
 
 -- ============================================================================
 -- Row Level Security

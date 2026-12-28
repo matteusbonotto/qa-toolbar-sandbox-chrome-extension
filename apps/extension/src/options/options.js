@@ -227,6 +227,8 @@ async function loadAccess(force = false) {
   document.querySelectorAll(".protectedNav").forEach((button) => { button.disabled = !active; });
   document.getElementById("signedOutState").hidden = active;
   document.getElementById("signedInState").hidden = !active;
+  document.getElementById("accountLeadSignedOut").hidden = active;
+  document.getElementById("accountLeadSignedIn").hidden = !active;
   document.getElementById("deleteAccountCard").hidden = !active;
   const paymentFailed = accessState?.billing?.status === "past_due" || accessState?.billing?.status === "unpaid";
   document.getElementById("paymentFailedBanner").hidden = !paymentFailed;
@@ -322,7 +324,8 @@ document.getElementById("loginForm").addEventListener("submit", async (event) =>
   await rememberLoginEmail(document.getElementById("loginEmail").value).catch(() => {});
   await loadAccess();
   showMessage("authMessage", "Conta conectada e acesso validado.", "Success");
-  switchTab("general");
+  // Lands on site setup (Workspace), the step a new user still has to do, not on appearance.
+  switchTab("workspace");
 });
 
 document.getElementById("forgotPasswordButton").addEventListener("click", async (event) => {
@@ -1563,7 +1566,8 @@ function renderWorkspace() {
 function renderWorkspaceWizard() {
   const wizard = document.getElementById("workspaceWizard");
   const hasPlace = workspace.environments.length > 0 || currentSiteScopeMode === "all";
-  const stillEmpty = !workspace.clients.length || !workspace.products.length || !hasPlace;
+  // "Todos os sites" needs no client/product: the bar already shows everywhere.
+  const stillEmpty = currentSiteScopeMode !== "all" && (!workspace.clients.length || !workspace.products.length || !hasPlace);
   wizard.hidden = !stillEmpty;
 }
 
@@ -1585,7 +1589,6 @@ function renderWorkspaceWizard() {
 const WIZARD_STEPS = [
   { key: "client", label: () => t("Cliente") },
   { key: "product", label: () => t("Produto") },
-  { key: "scope", label: () => t("Onde a barra aparece") },
   { key: "environments", label: () => t("Ambientes e URLs") },
   { key: "review", label: () => t("Revisão") },
 ];
@@ -1623,9 +1626,9 @@ function createWizardDraft() {
   return {
     clientId: "", clientName: "",
     productId: "", productName: "",
-    // Only preselect "Todos os sites" when that's already the active scope; a fresh install is
-    // "environments" by default, and that default must not look like a choice the user made.
-    scopeMode: currentSiteScopeMode === "all" ? "all" : "",
+    // Inherited from the stored scope (first-run question in the toolbar, or Barra e aparência):
+    // the wizard stopped asking it again (usability round 2026-12-28).
+    scopeMode: currentSiteScopeMode === "all" ? "all" : "environments",
     environments: [],
   };
 }
@@ -1638,6 +1641,7 @@ function createWizardEnvDraft(existing) {
     name: existing?.name || "",
     color: existing?.color || WIZARD_COLOR_PRESETS[0].color,
     patterns: [],
+    keepPath: false,
   };
 }
 
@@ -1811,28 +1815,6 @@ function renderWizardProductStep() {
     ${products.length ? `<div class="wizardExisting"><p class="wizardExistingLabel">${escapeHtml(t("Ou escolha um produto já cadastrado dessa empresa:"))}</p><div class="wizardChipList" id="wizardChipList">${wizardChipsHtml(products, "wizard-pick-product", selected?.id)}</div></div>` : ""}`;
 }
 
-function wizardMiniSite(host, bar) {
-  return `<span class="wizardMiniSite"><span class="wizardMiniUrl">${escapeHtml(host)}</span>${bar ? `<span class="wizardMiniBar" style="--wizard-env-color:${bar.color}">${escapeHtml(bar.label)}</span>` : `<span class="wizardMiniBar isEmpty"></span>`}<span class="wizardMiniBody"></span></span>`;
-}
-
-function renderWizardScopeStep() {
-  const option = (value, title, text, hint, visual) => `
-    <label class="wizardScopeOption">
-      <input type="radio" class="visuallyHidden" name="wizardScope" value="${value}" ${wizardDraft.scopeMode === value ? "checked" : ""} />
-      <span class="wizardScopeVisual" aria-hidden="true">${visual}</span>
-      <span class="wizardScopeText"><b>${escapeHtml(t(title))}</b><span>${escapeHtml(t(text))}</span><small>${escapeHtml(t(hint))}</small></span>
-    </label>`;
-  const allVisual = [wizardMiniSite("loja.com", { color: "var(--accent)", label: "" }), wizardMiniSite("blog.com", { color: "var(--accent)", label: "" }), wizardMiniSite("stg.uzzipay", { color: "var(--accent)", label: "" })].join("");
-  const envVisual = [wizardMiniSite("stg.uzzipay", { color: "#2563eb", label: "STG" }), wizardMiniSite("qa.uzzipay", { color: "#16a34a", label: "QA" }), wizardMiniSite("loja.com", null)].join("");
-  return `
-    <div class="wizardScopeOptions" role="radiogroup" aria-label="${escapeHtml(t("Onde a barra aparece"))}">
-      ${option("all", "Em todos os sites", "A barra aparece em qualquer site que você abrir, com o nome Todos os sites.", "Bom para começar rápido. Para a barra mostrar o produto e o ambiente (ex.: STG), escolha a outra opção.", allVisual)}
-      ${option("environments", "Só em sites específicos (por ambiente)", "Você cria os ambientes (ex.: STG, QA), cada um com uma cor, e informa os endereços de cada um. A barra só aparece nesses endereços.", "Recomendado para quem testa as versões de um produto.", envVisual)}
-    </div>
-    ${wizardFieldErrorHtml("wizardScopeError")}
-    <p class="wizardNote">${escapeHtml(t("Essa escolha vale para a extensão inteira. Dá para trocar depois em Barra e aparência, na seção Onde a barra aparece."))}</p>`;
-}
-
 function wizardSwatchesHtml(env) {
   const isPreset = WIZARD_COLOR_PRESETS.some((preset) => preset.color.toLowerCase() === env.color.toLowerCase());
   const swatches = WIZARD_COLOR_PRESETS.map((preset) => `
@@ -1869,17 +1851,12 @@ function renderWizardEnvCard(env, index) {
   const pills = env.patterns.length
     ? `<ul class="wizardUrlList">${env.patterns.map((pattern, patternIndex) => `<li class="patternPill"><code>${escapeHtml(pattern)}</code><button type="button" data-wizard-env-url-remove="${env.key}" data-index="${patternIndex}" aria-label="${escapeHtml(t("Remover endereço {url}", { url: pattern }))}">${ICON("fail")}</button></li>`).join("")}</ul>`
     : `<p class="wizardChipEmpty">${escapeHtml(t("Nenhum endereço ainda."))}</p>`;
-  // Inner page pasted (".../login?x=1" -> ".../login*"): the bar would only show on those pages,
-  // so ask instead of silently narrowing it.
-  const narrow = env.pendingNarrow
-    ? `<div class="wizardUrlNarrow" role="alert">
-        <p>${wizardRich("A barra só vai aparecer nas páginas que começam com {path}. Quer que ela apareça no site inteiro ({origin})?", { path: `<b>${escapeHtml(env.pendingNarrow.path)}</b>`, origin: `<b>${escapeHtml(env.pendingNarrow.host)}</b>` })}</p>
-        <div class="wizardOptionalActions">
-          <button type="button" class="button primary" data-wizard-url-wide="${env.key}">${escapeHtml(t("Usar o site inteiro"))}</button>
-          <button type="button" class="button" data-wizard-url-keep="${env.key}">${escapeHtml(t("Manter só {path}", { path: env.pendingNarrow.path }))}</button>
-        </div>
-      </div>`
-    : "";
+  // A pasted inner page (".../checkout?x=1") becomes the whole site by default; limiting the bar to
+  // that path is an opt-in kept folded, so it never blocks Continuar.
+  const pathOption = `<details class="wizardUrlHelp" ${env.keepPath ? "open" : ""}>
+        <summary>${escapeHtml(t("Só uma parte do site?"))}</summary>
+        <label class="wizardCheck"><input type="checkbox" data-wizard-env-keep-path="${env.key}" ${env.keepPath ? "checked" : ""} /> ${escapeHtml(t("Usar só o caminho do endereço colado (ex.: /checkout)"))}</label>
+      </details>`;
   return `
     <section class="wizardEnvCard" data-wizard-env-card="${env.key}" style="--wizard-env-color:${escapeHtml(env.color)};--wizard-env-ink:${wizardInkFor(env.color)}" aria-labelledby="wizardEnvHead-${env.key}">
       <header class="wizardEnvCardHead">
@@ -1906,7 +1883,7 @@ function renderWizardEnvCard(env, index) {
           <button type="button" class="button" data-wizard-env-url-add="${env.key}">${escapeHtml(t("Adicionar endereço"))}</button>
         </div>
         ${wizardFieldErrorHtml(`wizardEnvUrlError-${env.key}`)}
-        ${narrow}
+        ${pathOption}
         <details class="wizardUrlHelp">
           <summary>${escapeHtml(t("Como escrever o endereço (URL)?"))}</summary>
           <ul>
@@ -2046,7 +2023,6 @@ function wizardMarkInvalid(inputId, errorId, message) {
 function wizardCommitEnvPatterns(env, patterns) {
   const fresh = patterns.filter((pattern) => !env.patterns.includes(pattern));
   env.patterns.push(...fresh);
-  env.pendingNarrow = null;
   env.urlInput = "";
   renderWizardStep({ focusId: `wizardEnvUrl-${env.key}` });
   if (fresh.length) wizardAnnounce(t("Endereço adicionado: {url}", { url: fresh.join(", ") }));
@@ -2067,20 +2043,15 @@ function wizardAddEnvUrl(key, { silentWhenEmpty = false } = {}) {
     return false;
   }
   const fresh = result.patterns.filter((pattern) => !env.patterns.includes(pattern));
-  if (!fresh.length) {
+  // Typed "*" means the user wrote the rule on purpose; otherwise inner pages widen to the site.
+  const widen = !env.keepPath && !String(env.urlInput || "").includes("*");
+  const finalPatterns = widen ? [...new Set(fresh.map((pattern) => (wizardPatternParts(pattern) ? `${wizardPatternParts(pattern).origin}/*` : pattern)))].filter((pattern) => !env.patterns.includes(pattern)) : fresh;
+  if (!finalPatterns.length) {
     wizardMarkInvalid(`wizardEnvUrl-${key}`, `wizardEnvUrlError-${key}`, t("Esse endereço já está na lista."));
     input?.focus();
     return false;
   }
-  const narrowPattern = fresh.find((pattern) => wizardPatternParts(pattern) && wizardPatternParts(pattern).path !== "/*");
-  if (narrowPattern) {
-    const parts = wizardPatternParts(narrowPattern);
-    env.pendingNarrow = { patterns: fresh, path: parts.path.replace(/\*$/, ""), host: parts.host };
-    renderWizardStep({ focusId: null });
-    document.querySelector(`[data-wizard-url-wide="${key}"]`)?.focus();
-    return false;
-  }
-  wizardCommitEnvPatterns(env, fresh);
+  wizardCommitEnvPatterns(env, finalPatterns);
   return true;
 }
 
@@ -2098,18 +2069,7 @@ function wizardValidateStep(key) {
     if (!ok) document.getElementById("wizardProductName")?.focus();
     return ok;
   }
-  if (key === "scope") {
-    const ok = wizardDraft.scopeMode === "all" || wizardDraft.scopeMode === "environments";
-    wizardShowError("wizardScopeError", ok ? "" : t("Escolha uma das duas opções."));
-    return ok;
-  }
   if (key === "environments") {
-    // An inner-page address still waiting for "site inteiro ou só essa parte" blocks Continuar.
-    const pending = wizardDraft.environments.find((env) => env.pendingNarrow);
-    if (pending) {
-      document.querySelector(`[data-wizard-url-wide="${pending.key}"]`)?.focus();
-      return false;
-    }
     // A typed but not yet added address counts: forgetting to click "Adicionar endereço" is the
     // most common way to lose it.
     for (const env of wizardDraft.environments) if (!wizardAddEnvUrl(env.key, { silentWhenEmpty: true })) return false;
@@ -2209,11 +2169,7 @@ async function wizardFinish() {
       wizardShowError("wizardFinishError", t("Não foi possível salvar. Tente de novo."));
       return;
     }
-    const currentScope = await getSiteScope();
-    await saveSiteScope({ mode: wizardDraft.scopeMode, patterns: currentScope.patterns });
-    // Keeps the "Onde a barra aparece" radios in Barra e aparência in sync; otherwise the next
-    // "Salvar" there would write the stale choice back over the one just made here.
-    await loadScopeUi();
+    // The scope is not written here: the wizard only reads it (a "custom" scope must survive).
     renderWorkspaceWizard();
     wizardDone = { productId: product.id, environmentIds, urls: [...new Set(urls)].slice(0, 3), sentences, scopeMode: wizardDraft.scopeMode, message: "" };
     renderWizardStep({ focusId: "onboardingWizardTitle" });
@@ -2255,7 +2211,6 @@ function renderWizardStep({ focusId = null } = {}) {
     const copy = {
       client: ["Qual empresa você vai testar?", "Cliente é a empresa dona do que você testa. Pode ser a empresa que contratou você ou a sua própria."],
       product: ["Qual produto dessa empresa?", "Produto é o app, sistema ou site dessa empresa que você vai testar. Uma empresa pode ter vários produtos: cadastre um agora e os outros depois."],
-      scope: ["Onde a barra deve aparecer?", "A barra de teste aparece na página com as ferramentas de QA. Escolha se ela aparece em qualquer site ou só nos endereços de teste que você informar."],
       environments: ["Crie os ambientes e informe os endereços", "Ambiente é a versão do produto que você testa, como QA, STG (homologação) ou Produção. Cada ambiente tem um nome, uma cor para a barra e os endereços (URLs) onde ele roda."],
       review: ["Confira antes de salvar", "É isso que vai ser criado no seu workspace."],
     }[step.key];
@@ -2264,7 +2219,6 @@ function renderWizardStep({ focusId = null } = {}) {
     body.innerHTML = {
       client: renderWizardClientStep,
       product: renderWizardProductStep,
-      scope: renderWizardScopeStep,
       environments: renderWizardEnvironmentsStep,
       review: renderWizardReviewStep,
     }[step.key]();
@@ -2396,10 +2350,8 @@ onboardingWizardBody.addEventListener("input", (event) => {
 });
 onboardingWizardBody.addEventListener("change", (event) => {
   const target = event.target;
-  if (target.name === "wizardScope") {
-    wizardDraft.scopeMode = target.value;
-    renderWizardStep({ focusId: null });
-    document.querySelector(`#onboardingWizardBody input[name="wizardScope"][value="${target.value}"]`)?.focus();
+  if (target.dataset.wizardEnvKeepPath) {
+    wizardEnvByKey(target.dataset.wizardEnvKeepPath).keepPath = target.checked;
   } else if (target.dataset.wizardEnvColor) {
     const env = wizardEnvByKey(target.dataset.wizardEnvColor);
     env.color = target.value;
@@ -2443,13 +2395,6 @@ onboardingWizardBody.addEventListener("click", async (event) => {
     await wizardCreateTemplate();
   } else if (data.wizardEnvUrlAdd) {
     wizardAddEnvUrl(data.wizardEnvUrlAdd);
-  } else if (data.wizardUrlWide) {
-    const env = wizardEnvByKey(data.wizardUrlWide);
-    const wide = env.pendingNarrow.patterns.map((pattern) => `${wizardPatternParts(pattern)?.origin || pattern}/*`);
-    wizardCommitEnvPatterns(env, [...new Set(wide)]);
-  } else if (data.wizardUrlKeep) {
-    const env = wizardEnvByKey(data.wizardUrlKeep);
-    wizardCommitEnvPatterns(env, env.pendingNarrow.patterns);
   } else if (data.wizardEnvUrlRemove) {
     const env = wizardEnvByKey(data.wizardEnvUrlRemove);
     const [removed] = env.patterns.splice(Number(data.index), 1);

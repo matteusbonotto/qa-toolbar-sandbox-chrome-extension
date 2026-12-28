@@ -190,6 +190,11 @@ sem necessidade).
 - **Pré-requisitos**: chave de API do Stripe do ambiente correto (teste vs. produção) configurada.
 - **Resultado esperado**: `stripe_prices` reflete exatamente o que existe no Stripe — a Landing
   nunca deve hardcodar preço (ver `docs/plans.md`).
+- **Produção**: `node scripts/bootstrap-stripe-catalog.mjs --env-file .env --confirm-live [--archive-legacy]`
+  (chave live: `STRIP_STOKEN` primeiro, depois `STRIPE_LIVE_SECRET_KEY`, `STRIP_SECRET_PROD`, `STRIP_SECRET_PRD`; o script mostra no stderr qual conta Stripe a chave abre antes de escrever). Cria um Price por
+  plano/ciclo em brl com `currency_options` usd/eur, imprime os price ids no stdout e o SQL
+  `configure_stripe_price(...)` no stderr. `--archive-legacy` só arquiva produtos com
+  `metadata.qts_plan_key` de outra versão de catálogo (nunca produtos de outro sistema na conta).
 
 ### `npm run backend:stripe:webhook`
 - **Objetivo**: `scripts/bootstrap-stripe-webhook.ps1` — registra/atualiza o endpoint de webhook do
@@ -197,6 +202,9 @@ sem necessidade).
 - **Quando usar**: ao provisionar um ambiente novo ou rotacionar o segredo de assinatura do webhook.
 - **Pré-requisitos**: acesso à API do Stripe e ao projeto Supabase de destino.
 - **Resultado esperado**: webhook configurado; segredo de assinatura atualizado no `.env` correto.
+- **Produção**: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bootstrap-stripe-webhook.ps1 -ProjectRef <ref> -SecretsFile .env -ConfirmLive`.
+  Só lê/cria/atualiza o endpoint `https://<ref>.supabase.co/functions/v1/stripe-webhook`; grava
+  `STRIPE_LIVE_WEBHOOK_SECRET` e `STRIPE_LIVE_WEBHOOK_ENDPOINT_ID` no arquivo sem imprimir o segredo.
 
 ### `npm run backend:test:cors`
 - **Objetivo**: `scripts/test-edge-functions-cors.mjs` — confirma que as Edge Functions respondem

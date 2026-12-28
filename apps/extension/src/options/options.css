@@ -539,6 +539,8 @@ input::placeholder,textarea::placeholder { color:var(--muted); opacity:.82; }
 .wizardUrlHelp { border:1px solid var(--border); border-radius:12px; background:var(--subtle-bg); }
 .wizardUrlHelp summary { padding:10px 14px; color:var(--text); font-size:12px; font-weight:800; cursor:pointer; }
 .wizardUrlHelp ul { display:grid; gap:8px; margin:0; padding:0 14px 12px; list-style:none; }
+.wizardUrlHelp .wizardCheck { display:flex; align-items:center; gap:8px; margin:0; padding:0 14px 12px; font-size:13px; font-weight:600; color:var(--text); }
+.wizardUrlHelp .wizardCheck input { width:18px; height:18px; flex:none; margin:0; accent-color:var(--accent); }
 .wizardUrlHelp li { display:grid; gap:3px; }
 .wizardUrlHelp li code { justify-self:start; }
 .wizardUrlHelp li span { color:var(--muted); font-size:12px; }

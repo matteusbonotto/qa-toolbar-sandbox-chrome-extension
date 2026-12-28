@@ -101,12 +101,12 @@ if ($missingNames.Count -gt 0) {
 }
 
 $priceCatalog = @(
-  @{ Plan = 'regression-runner'; Cycle = 'monthly'; Amount = 1900; Names = @('STRIPE_REGRESSION_RUNNER_MONTHLY_PRICE_ID') },
-  @{ Plan = 'regression-runner'; Cycle = 'yearly'; Amount = 18200; Names = @('STRIPE_REGRESSION_RUNNER_YEARLY_PRICE_ID') },
-  @{ Plan = 'root-cause-analyst'; Cycle = 'monthly'; Amount = 3900; Names = @('STRIPE_ROOT_CAUSE_ANALYST_MONTHLY_PRICE_ID', 'STRIPE_PRO_MONTHLY_PRICE_ID') },
-  @{ Plan = 'root-cause-analyst'; Cycle = 'yearly'; Amount = 37400; Names = @('STRIPE_ROOT_CAUSE_ANALYST_YEARLY_PRICE_ID', 'STRIPE_PRO_YEARLY_PRICE_ID') },
-  @{ Plan = 'release-manager'; Cycle = 'monthly'; Amount = 6900; Names = @('STRIPE_RELEASE_MANAGER_MONTHLY_PRICE_ID', 'STRIPE_SCALE_MONTHLY_PRICE_ID') },
-  @{ Plan = 'release-manager'; Cycle = 'yearly'; Amount = 66200; Names = @('STRIPE_RELEASE_MANAGER_YEARLY_PRICE_ID', 'STRIPE_SCALE_YEARLY_PRICE_ID') }
+  @{ Plan = 'regression-runner'; Cycle = 'monthly'; Amount = 1900; CurrencyAmounts = @{ usd = 500; eur = 500 }; Names = @('STRIPE_REGRESSION_RUNNER_MONTHLY_PRICE_ID') },
+  @{ Plan = 'regression-runner'; Cycle = 'yearly'; Amount = 18200; CurrencyAmounts = @{ usd = 4800; eur = 4800 }; Names = @('STRIPE_REGRESSION_RUNNER_YEARLY_PRICE_ID') },
+  @{ Plan = 'root-cause-analyst'; Cycle = 'monthly'; Amount = 3900; CurrencyAmounts = @{ usd = 900; eur = 900 }; Names = @('STRIPE_ROOT_CAUSE_ANALYST_MONTHLY_PRICE_ID', 'STRIPE_PRO_MONTHLY_PRICE_ID') },
+  @{ Plan = 'root-cause-analyst'; Cycle = 'yearly'; Amount = 37400; CurrencyAmounts = @{ usd = 8600; eur = 8600 }; Names = @('STRIPE_ROOT_CAUSE_ANALYST_YEARLY_PRICE_ID', 'STRIPE_PRO_YEARLY_PRICE_ID') },
+  @{ Plan = 'release-manager'; Cycle = 'monthly'; Amount = 6900; CurrencyAmounts = @{ usd = 1500; eur = 1500 }; Names = @('STRIPE_RELEASE_MANAGER_MONTHLY_PRICE_ID', 'STRIPE_SCALE_MONTHLY_PRICE_ID') },
+  @{ Plan = 'release-manager'; Cycle = 'yearly'; Amount = 66200; CurrencyAmounts = @{ usd = 14400; eur = 14400 }; Names = @('STRIPE_RELEASE_MANAGER_YEARLY_PRICE_ID', 'STRIPE_SCALE_YEARLY_PRICE_ID') }
 )
 foreach ($entry in $priceCatalog) {
   $entry.PriceId = $entry.Names | ForEach-Object { $configuredValues[$_] } | Where-Object { $_ } | Select-Object -First 1
@@ -173,6 +173,7 @@ try {
       billing_cycle_input = $entry.Cycle
       provider_price_id_input = $entry.PriceId
       amount_minor_input = $entry.Amount
+      currency_amounts_input = $entry.CurrencyAmounts
     } | ConvertTo-Json -Compress
     try {
       Invoke-RestMethod -Method Post -Uri $rpcUrl -Headers $rpcHeaders -Body $body | Out-Null
