@@ -229,6 +229,23 @@ create table if not exists public.payment_events (
   created_at timestamptz not null default now()
 );
 
+-- B-0006 (migration 20261228150000): one row per Stripe dispute; an open or lost dispute keeps
+-- sync_stripe_subscription from re-granting paid access.
+create table if not exists public.payment_disputes (
+  id uuid primary key default gen_random_uuid(),
+  -- ON DELETE SET NULL: registro financeiro sobrevive anonimizado à exclusão da conta (LGPD art. 16).
+  user_id uuid references auth.users(id) on delete set null,
+  provider_dispute_id text not null unique,
+  provider_charge_id text,
+  status text not null check (char_length(status) between 1 and 60),
+  reason text,
+  amount_minor bigint check (amount_minor is null or amount_minor >= 0),
+  currency text check (currency is null or currency ~ '^[a-z]{3}$'),
+  last_provider_event_created bigint not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
 -- ============================================================================
 -- 5. Licenses (offline/corporate distribution — separate from subscriptions)
 -- ============================================================================
@@ -560,6 +577,9 @@ create index if not exists idx_installations_user on public.installations(user_i
 create index if not exists idx_referrals_referrer on public.referrals(referrer_user_id);
 create index if not exists idx_audit_logs_actor on public.audit_logs(actor_id);
 create index if not exists idx_payment_events_user on public.payment_events(user_id);
+create index if not exists idx_payment_disputes_user on public.payment_disputes(user_id);
+create index if not exists idx_api_rate_limits_window on public.api_rate_limits(window_started_at);
+create index if not exists idx_audit_logs_created on public.audit_logs(created_at);
 create index if not exists idx_admin_otp_challenges_user_active
   on public.admin_otp_challenges(user_id, expires_at desc)
   where consumed_at is null;
@@ -1314,6 +1334,7 @@ declare
   subscription_row_id uuid;
   previous_event bigint;
   previous_user_id uuid;
+  disputed boolean;
 begin
   if subscription_status not in ('incomplete', 'incomplete_expired', 'trialing', 'active', 'past_due', 'canceled', 'unpaid', 'paused')
     or billing_interval not in ('monthly', 'yearly') then
@@ -1340,12 +1361,19 @@ begin
     cancel_at_period_end = excluded.cancel_at_period_end, canceled_at = excluded.canceled_at,
     last_provider_event_created = excluded.last_provider_event_created;
 
+  -- Disputa aberta ou perdida: o grant continua existindo (período atualizado) mas revogado.
+  disputed := exists (
+    select 1 from public.payment_disputes
+    where user_id = target_user_id and status not in ('won', 'warning_closed')
+  );
   if subscription_status in ('trialing', 'active', 'past_due') then
-    insert into public.entitlement_grants (user_id, plan_id, source, source_reference, starts_at, expires_at)
-    values (target_user_id, target_plan_id, 'subscription', stripe_subscription_id, coalesce(period_start, now()), period_end)
+    insert into public.entitlement_grants (user_id, plan_id, source, source_reference, starts_at, expires_at, revoked_at)
+    values (target_user_id, target_plan_id, 'subscription', stripe_subscription_id, coalesce(period_start, now()), period_end,
+      case when disputed then now() end)
     on conflict (user_id, source, source_reference) where source_reference is not null
     do update set plan_id = excluded.plan_id, starts_at = excluded.starts_at,
-      expires_at = excluded.expires_at, revoked_at = null;
+      expires_at = excluded.expires_at,
+      revoked_at = case when disputed then coalesce(public.entitlement_grants.revoked_at, now()) end;
   else
     update public.entitlement_grants set revoked_at = coalesce(revoked_at, now())
     where user_id = target_user_id and source = 'subscription' and source_reference = stripe_subscription_id;
@@ -1355,6 +1383,95 @@ end;
 $$;
 revoke all on function public.sync_stripe_subscription(uuid, uuid, text, text, text, text, timestamptz, timestamptz, boolean, timestamptz, bigint) from public, anon, authenticated;
 grant execute on function public.sync_stripe_subscription(uuid, uuid, text, text, text, text, timestamptz, timestamptz, boolean, timestamptz, bigint) to service_role;
+
+-- Chamada só pelo stripe-webhook (service_role). Eventos fora de ordem não regridem o status: o mais
+-- novo (event.created) vence. Se o status atual bloqueia, revoga os grants de assinatura do usuário.
+create or replace function public.record_stripe_dispute(
+  target_user_id uuid,
+  dispute_id text,
+  charge_id text,
+  dispute_status text,
+  dispute_reason text,
+  dispute_amount_minor bigint,
+  dispute_currency text,
+  provider_event_created bigint
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  current_status text;
+begin
+  if target_user_id is null or dispute_id !~ '^[a-z]{2,4}_[A-Za-z0-9]+$'
+    or dispute_status is null or char_length(dispute_status) not between 1 and 60
+    or provider_event_created is null then
+    raise exception 'invalid_dispute';
+  end if;
+  insert into public.payment_disputes (
+    user_id, provider_dispute_id, provider_charge_id, status, reason, amount_minor, currency, last_provider_event_created
+  ) values (
+    target_user_id, dispute_id, charge_id, dispute_status, left(dispute_reason, 120), dispute_amount_minor,
+    lower(dispute_currency), provider_event_created
+  )
+  on conflict (provider_dispute_id) do update set
+    status = excluded.status, reason = excluded.reason, amount_minor = excluded.amount_minor,
+    currency = excluded.currency, last_provider_event_created = excluded.last_provider_event_created,
+    updated_at = now()
+  where public.payment_disputes.last_provider_event_created <= excluded.last_provider_event_created;
+
+  select status into current_status from public.payment_disputes where provider_dispute_id = dispute_id;
+  if current_status not in ('won', 'warning_closed') then
+    update public.entitlement_grants set revoked_at = now()
+    where user_id = target_user_id and source = 'subscription' and revoked_at is null;
+  end if;
+  insert into public.audit_logs (actor_id, action, target_type, target_id, metadata)
+  values (null, 'billing.dispute_recorded', 'payment_dispute', dispute_id,
+    jsonb_build_object('userId', target_user_id, 'status', current_status));
+  return current_status not in ('won', 'warning_closed');
+end;
+$$;
+revoke all on function public.record_stripe_dispute(uuid, text, text, text, text, bigint, text, bigint) from public, anon, authenticated;
+grant execute on function public.record_stripe_dispute(uuid, text, text, text, text, bigint, text, bigint) to service_role;
+
+-- B-0008 (migration 20261228160000): api_rate_limits after 1 day, audit_logs after 5 years, per the
+-- Privacy Policy retention section.
+-- Roda de hora em hora pelo pg_cron. Só o service_role (e o próprio cron, como postgres) executa.
+create or replace function public.purge_expired_operational_rows()
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  rate_rows integer;
+  audit_rows integer;
+begin
+  delete from public.api_rate_limits where window_started_at < now() - interval '1 day';
+  get diagnostics rate_rows = row_count;
+  delete from public.audit_logs where created_at < now() - interval '5 years';
+  get diagnostics audit_rows = row_count;
+  return jsonb_build_object('apiRateLimits', rate_rows, 'auditLogs', audit_rows);
+end;
+$$;
+revoke all on function public.purge_expired_operational_rows() from public, anon, authenticated;
+grant execute on function public.purge_expired_operational_rows() to service_role;
+
+-- pg_cron existe em todo projeto Supabase; fora dele (PGlite nos testes, Postgres puro) o agendamento
+-- é pulado com aviso em vez de quebrar a migration. cron.schedule com o mesmo nome substitui o job,
+-- então reaplicar é idempotente.
+do $$
+begin
+  if exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+    create extension if not exists pg_cron with schema pg_catalog;
+    perform cron.schedule('purge-expired-operational-rows', '17 * * * *', 'select public.purge_expired_operational_rows()');
+  else
+    raise notice 'pg_cron indisponivel: agende public.purge_expired_operational_rows() manualmente';
+  end if;
+end;
+$$;
+
 
 create or replace function public.configure_stripe_price(
   plan_key_input text,
@@ -1411,6 +1528,7 @@ alter table public.checkout_sessions enable row level security;
 alter table public.subscriptions enable row level security;
 alter table public.webhook_events enable row level security;
 alter table public.payment_events enable row level security;
+alter table public.payment_disputes enable row level security;
 alter table public.license_keys enable row level security;
 alter table public.license_activations enable row level security;
 alter table public.vouchers enable row level security;
@@ -1496,6 +1614,8 @@ create policy "founder manages checkout_sessions" on public.checkout_sessions fo
 -- webhook/payment events: founder-only (internal bookkeeping)
 create policy "founder reads webhook_events" on public.webhook_events for select using (public.is_founder());
 create policy "founder reads payment_events" on public.payment_events for select using (public.is_founder());
+revoke all on public.payment_disputes from anon, authenticated;
+create policy "founder reads payment_disputes" on public.payment_disputes for select using (public.is_founder());
 
 -- licenses: founder-only for keys (sensitive); user reads own activations
 create policy "founder manages license_keys" on public.license_keys for all using (public.is_founder()) with check (public.is_founder());

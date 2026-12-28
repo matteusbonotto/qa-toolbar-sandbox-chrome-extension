@@ -446,6 +446,12 @@ try {
   if (await page.locator(".qts-third-party-item").count() !== 6) throw new Error("Third-party content is still presented as one unscannable text wall");
   await page.getByRole("button", { name: "Switch language to PT" }).click();
   if (!(await page.getByText("Registro de software em preparação").count())) throw new Error("INPI status did not switch back to Portuguese");
+  // B-0015: the account modal only exists on the home page, so "Entrar" on a legal page must go
+  // home and open it there instead of dispatching an event nobody listens to.
+  await page.locator(".qts-site-toolbar-cta").click();
+  await page.getByRole("dialog", { name: "Sua conta" }).waitFor({ timeout: 10000 });
+  if (new URL(page.url()).hash) throw new Error("Account modal hash was not cleared after opening from a legal page");
+  await page.locator(".qts-auth-close").click();
 
   await page.goto(`${origin}${basePath}rota-inexistente`, { waitUntil: "networkidle" });
   if (!(await page.getByRole("heading", { name: "Página não encontrada" }).count())) throw new Error("Landing unknown route did not render a conscious 404");

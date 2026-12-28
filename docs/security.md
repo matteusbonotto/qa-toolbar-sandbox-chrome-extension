@@ -67,6 +67,20 @@ resto:
   entidade e metadados seguros — nunca token, senha ou corpo de requisição.
 - **Webhooks do Stripe são verificados por assinatura** antes de qualquer processamento
   (`stripe-webhook`).
+- **Chargeback revoga e a revogação fica** (B-0006, migration `20261228150000`). Cada
+  `charge.dispute.created`/`closed` vira uma linha em `payment_disputes` via `record_stripe_dispute`
+  (security definer, só `service_role`, auditado). Enquanto o usuário tiver uma disputa com status
+  diferente de `won`/`warning_closed`, `sync_stripe_subscription` mantém o grant de assinatura
+  revogado (status desconhecido bloqueia). Disputa ganha: o webhook ressincroniza a assinatura na
+  hora. A assinatura no Stripe não é cancelada automaticamente.
+- **Rate limit por IP ainda confia no primeiro item do `x-forwarded-for`** (B-0007, em aberto).
+  Esse item pode vir do próprio cliente. A documentação do Supabase não diz qual cabeçalho ou posição
+  traz o IP real, e trocar às cegas pode juntar todos os clientes num balde só. Antes de mudar
+  `clientRateSubject` (`_shared/auth.ts`), registrar os cabeçalhos de uma requisição real num projeto
+  que não seja produção.
+- **Retenção** (B-0008, migration `20261228160000`): `purge_expired_operational_rows()` roda de hora
+  em hora pelo `pg_cron` e apaga `api_rate_limits` com mais de 1 dia e `audit_logs` com mais de 5
+  anos, os prazos da Política de Privacidade (seção 5).
 - **Voucher restrito por domínio de e-mail é regra do banco, não da Edge Function.**
   `vouchers.allowed_email_domains` e `voucher_campaigns.allowed_email_domains` (`text[]`, migration
   `20261028120000_voucher_email_domain_restriction.sql`): NULL ou vazio = qualquer e-mail; com

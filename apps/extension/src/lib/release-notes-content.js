@@ -9,6 +9,18 @@
 window.QTS_RELEASE_NOTES = (() => {
   const NOTES = Object.freeze([
     {
+      version: "1.4.59",
+      "pt-BR": [
+        "Monitor de erros: a explicação do erro e a origem de cada requisição ficaram legíveis no tema claro e no escuro.",
+      ],
+      en: [
+        "Error monitor: the error explanation and the source of each request are now readable in light and dark themes.",
+      ],
+      es: [
+        "Monitor de errores: la explicación del error y el origen de cada solicitud ahora se leen bien en el tema claro y en el oscuro.",
+      ],
+    },
+    {
       version: "1.4.58",
       "pt-BR": [
         "Configurar o seu site ficou com 1 clique: abra o site, clique no ícone e escolha STAGE, PROD, QA ou outro nome. Produto e cliente são criados sozinhos; o resto fica em Avançado.",

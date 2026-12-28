@@ -6252,10 +6252,10 @@ function renderErrorMonitorRow(group) {
   return `
     <div class="qts-net-item" data-id="${escapeHtml(entry.id)}" style="${entry.payload ? "" : "cursor:default"}">
       ${statusChip(entry.status)} ${escapeHtml(entry.method)} <small>${escapeHtml(entry.url)}</small>
-      <small style="display:block;margin-top:3px;color:#ddd">${escapeHtml(reason)}</small>
+      <small style="display:block;margin-top:3px;color:var(--qts-panel-text)">${escapeHtml(reason)}</small>
       ${technical && technical !== reason ? `<details class="qts-net-tech-detail"><summary>${escapeHtml(translateQaSurfaceText("Detalhe técnico"))}</summary><small>${escapeHtml(technical)}</small></details>` : ""}
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px">
-        <small style="color:#666">${escapeHtml(entry.source)} · ${new Date(entry.capturedAt).toLocaleTimeString()}</small>
+        <small>${escapeHtml(entry.source)} · ${new Date(entry.capturedAt).toLocaleTimeString()}</small>
         ${isGroup ? renderGroupToggleChip(entry.id, group.length, expanded) : ""}
       </div>
       ${isGroup && expanded ? `<div class="qts-net-group-detail">${group.map((occurrence) => `

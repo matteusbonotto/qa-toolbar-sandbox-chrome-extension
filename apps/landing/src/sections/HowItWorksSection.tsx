@@ -41,7 +41,7 @@ function MockBrowser({ className, frame }: { className: string; frame?: number }
         <span className="qts-demo-url">{m.url}</span>
       </div>
       <div className="qts-demo-viewport">
-        {/* The extension bar, as docked by toolbar.js: solid blue, logo + name, URL pill, env badge,
+        {/* The extension bar, as docked by toolbar.js: solid blue, logo + name, URL pill, environment name,
             then square outline buttons (the simplified default set). */}
         <div className="qts-demo-toolbar">
           <img className="qts-demo-logo" src={`${import.meta.env.BASE_URL}qa-toolbar-sandbox-logo.svg`} alt="" width={18} height={18} />

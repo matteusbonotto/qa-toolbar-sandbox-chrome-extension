@@ -441,7 +441,7 @@ const pt: Dictionary = {
       { title: "Guarde a prova", body: "Tire um print da página com os marcadores ou grave a tela. O tempo da gravação aparece na própria barra." },
       { title: "Gere o relatório", body: "A extensão junta os resultados e as provas num relatório pronto para mandar a quem vai corrigir." },
     ],
-    mock: { url: "loja-exemplo.com/checkout", heading: "Finalizar compra", name: "Nome", email: "E-mail", zip: "CEP", pay: "Pagar", tools: "Tools", reportTitle: "Relatório do teste", passItem: "Campo Nome aceita o texto", failItem: "Botão Pagar não responde", shotName: "evidencia_pagina.png", videoName: "Vídeo 00:12", ready: "Pronto para enviar" },
+    mock: { url: "loja-exemplo.com/checkout", heading: "Finalizar compra", name: "Nome", email: "E-mail", zip: "CEP", pay: "Pagar", tools: "Ferramentas", reportTitle: "Relatório do teste", passItem: "Campo Nome aceita o texto", failItem: "Botão Pagar não responde", shotName: "evidencia_pagina.png", videoName: "Vídeo 00:12", ready: "Pronto para enviar" },
   },
   marquee: ["pass", "fail", "blocked", "print", "vídeo", "relatório"],
   simulator: {
@@ -1129,7 +1129,7 @@ const es: Dictionary = {
       { title: "Guarda la prueba", body: "Toma una captura de la página con los marcadores o graba la pantalla. El tiempo de grabación aparece en la propia barra." },
       { title: "Genera el informe", body: "La extensión junta los resultados y las pruebas en un informe listo para enviar a quien va a corregir." },
     ],
-    mock: { url: "tienda-ejemplo.com/checkout", heading: "Finalizar compra", name: "Nombre", email: "Correo", zip: "Código postal", pay: "Pagar", tools: "Tools", reportTitle: "Informe de la prueba", passItem: "Campo Nombre acepta el texto", failItem: "Botón Pagar no responde", shotName: "evidencia_pagina.png", videoName: "Video 00:12", ready: "Listo para enviar" },
+    mock: { url: "tienda-ejemplo.com/checkout", heading: "Finalizar compra", name: "Nombre", email: "Correo", zip: "Código postal", pay: "Pagar", tools: "Herramientas", reportTitle: "Informe de la prueba", passItem: "Campo Nombre acepta el texto", failItem: "Botón Pagar no responde", shotName: "evidencia_pagina.png", videoName: "Video 00:12", ready: "Listo para enviar" },
   },
   marquee: ["pass", "fail", "blocked", "captura", "video", "informe"],
   simulator: {
