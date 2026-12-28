@@ -12,6 +12,7 @@ import {
   updateVoucher,
   updateVoucherCampaign,
 } from "../lib/api";
+import { buildKindFields, normalizeVoucherCode, optionalPositiveInteger, voucherCodeError, type DiscountMode } from "../lib/adminForms";
 import { emailDomainsColumn, emailDomainsError, formatEmailDomains, parseEmailDomains } from "../lib/emailDomains";
 import { errorMessage } from "../lib/errors";
 import type { Voucher, VoucherCampaign, VoucherKind } from "../lib/types";
@@ -29,23 +30,12 @@ const VOUCHER_STATUS_LABEL: Record<Voucher["status"], string> = {
   disabled: "Desativado",
 };
 
-type DiscountMode = "percent" | "amount";
-
 const EMAIL_DOMAINS_HELP =
   "Domínios de e-mail permitidos: separe por vírgula, sem \"@\" (ex.: mblabs.com.br, bankeiro.com.br). " +
   "Vazio = qualquer e-mail. Com domínios, só resgata quem tem e-mail confirmado exatamente em um deles " +
   "(subdomínios como time.mblabs.com.br precisam ser listados à parte). " +
   "Em campanha restrita por domínio, defina também um limite de resgates: com endereços do tipo " +
   "fulano+1@mblabs.com.br, uma mesma pessoa consegue criar várias contas confirmadas no domínio.";
-
-function discountValueFrom(kind: VoucherKind, mode: DiscountMode, raw: string): { percentOff: number | null; amountOffMinor: number | null } {
-  if (kind !== "discount" || !raw.trim()) return { percentOff: null, amountOffMinor: null };
-  const numeric = Number(raw.replace(",", "."));
-  if (!Number.isFinite(numeric) || numeric <= 0) return { percentOff: null, amountOffMinor: null };
-  return mode === "percent"
-    ? { percentOff: Math.round(numeric), amountOffMinor: null }
-    : { percentOff: null, amountOffMinor: Math.round(numeric * 100) };
-}
 
 function valueColumn(row: { kind: VoucherKind; grant_days: number | null; discount_percent_off: number | null; discount_amount_off_minor: number | null }): string {
   if (row.kind === "lifetime") return "Vitalício";
@@ -92,6 +82,8 @@ export function VouchersPage() {
   const [voucherBusy, setVoucherBusy] = useState(false);
   const [voucherFormError, setVoucherFormError] = useState<string | null>(null);
   const [editingVoucherId, setEditingVoucherId] = useState<string | null>(null);
+  // Only the hash is stored, so this is the founder's one chance to copy the code just created.
+  const [voucherCreatedCode, setVoucherCreatedCode] = useState<string | null>(null);
 
   const [campaignCode, setCampaignCode] = useState("");
   const [campaignLabel, setCampaignLabel] = useState("");
@@ -105,6 +97,7 @@ export function VouchersPage() {
   const [campaignBusy, setCampaignBusy] = useState(false);
   const [campaignFormError, setCampaignFormError] = useState<string | null>(null);
   const [editingCampaignId, setEditingCampaignId] = useState<string | null>(null);
+  const [campaignCreatedCode, setCampaignCreatedCode] = useState<string | null>(null);
 
   function resetVoucherForm() {
     setEditingVoucherId(null);
@@ -133,31 +126,32 @@ export function VouchersPage() {
 
   async function handleCreateVoucher(event: React.FormEvent) {
     event.preventDefault();
-    const needsPlan = voucherKind !== "discount";
-    if ((!editingVoucherId && !voucherCode.trim()) || !voucherLabel.trim() || (needsPlan && !voucherPlanId)) return;
+    if (voucherBusy) return;
+    setVoucherCreatedCode(null);
+    const codeError = editingVoucherId ? null : voucherCodeError(voucherCode);
+    const built = buildKindFields({
+      label: voucherLabel, kind: voucherKind, planId: voucherPlanId, grantDays: voucherGrantDays,
+      discountMode: voucherDiscountMode, discountValue: voucherDiscountValue,
+    }, 3650);
     const parsedDomains = parseEmailDomains(voucherEmailDomains);
-    const domainsError = emailDomainsError(parsedDomains);
-    if (domainsError) {
-      setVoucherFormError(domainsError);
+    const formError = codeError ?? ("error" in built ? built.error : null) ?? emailDomainsError(parsedDomains);
+    if (formError || "error" in built) {
+      setVoucherFormError(formError);
       return;
     }
     setVoucherBusy(true);
     setVoucherFormError(null);
     try {
-      const { percentOff, amountOffMinor } = discountValueFrom(voucherKind, voucherDiscountMode, voucherDiscountValue);
       const input = {
-        label: voucherLabel,
-        kind: voucherKind,
-        planId: voucherKind === "discount" ? (voucherPlanId || null) : voucherPlanId,
-        grantDays: voucherKind === "days" ? (voucherGrantDays ? Number(voucherGrantDays) : null) : null,
-        discountPercentOff: percentOff,
-        discountAmountOffMinor: amountOffMinor,
+        ...built.fields,
         expiresAt: null,
         allowedEmailDomains: parsedDomains.domains,
       };
+      const code = normalizeVoucherCode(voucherCode);
       if (editingVoucherId) await updateVoucher(editingVoucherId, input);
-      else await createVoucher({ code: voucherCode, ...input });
+      else await createVoucher({ code, ...input });
       resetVoucherForm();
+      if (!editingVoucherId) setVoucherCreatedCode(code);
       vouchers.reload();
     } catch (err) {
       setVoucherFormError(errorMessage(err));
@@ -168,32 +162,35 @@ export function VouchersPage() {
 
   async function handleCreateCampaign(event: React.FormEvent) {
     event.preventDefault();
-    const needsPlan = campaignKind !== "discount";
-    if ((!editingCampaignId && !campaignCode.trim()) || !campaignLabel.trim() || (needsPlan && !campaignPlanId)) return;
+    if (campaignBusy) return;
+    setCampaignCreatedCode(null);
+    const codeError = editingCampaignId ? null : voucherCodeError(campaignCode);
+    const built = buildKindFields({
+      label: campaignLabel, kind: campaignKind, planId: campaignPlanId, grantDays: campaignGrantDays,
+      discountMode: campaignDiscountMode, discountValue: campaignDiscountValue,
+    }, 36500);
+    const limit = optionalPositiveInteger(campaignMaxRedemptions, 1_000_000);
     const parsedDomains = parseEmailDomains(campaignEmailDomains);
-    const domainsError = emailDomainsError(parsedDomains);
-    if (domainsError) {
-      setCampaignFormError(domainsError);
+    const formError = codeError ?? ("error" in built ? built.error : null)
+      ?? ("error" in limit ? `Limite de resgates: ${limit.error}` : null) ?? emailDomainsError(parsedDomains);
+    if (formError || "error" in built || "error" in limit) {
+      setCampaignFormError(formError);
       return;
     }
     setCampaignBusy(true);
     setCampaignFormError(null);
     try {
-      const { percentOff, amountOffMinor } = discountValueFrom(campaignKind, campaignDiscountMode, campaignDiscountValue);
       const input = {
-        label: campaignLabel,
-        kind: campaignKind,
-        planId: campaignKind === "discount" ? (campaignPlanId || null) : campaignPlanId,
-        grantDays: campaignKind === "days" ? (Number(campaignGrantDays) || 30) : null,
-        discountPercentOff: percentOff,
-        discountAmountOffMinor: amountOffMinor,
-        maximumRedemptions: campaignMaxRedemptions ? Number(campaignMaxRedemptions) : null,
+        ...built.fields,
+        maximumRedemptions: limit.value,
         expiresAt: null,
         allowedEmailDomains: parsedDomains.domains,
       };
+      const code = normalizeVoucherCode(campaignCode);
       if (editingCampaignId) await updateVoucherCampaign(editingCampaignId, input);
-      else await createVoucherCampaign({ code: campaignCode, ...input });
+      else await createVoucherCampaign({ code, ...input });
       resetCampaignForm();
+      if (!editingCampaignId) setCampaignCreatedCode(code);
       campaigns.reload();
     } catch (err) {
       setCampaignFormError(errorMessage(err));
@@ -247,7 +244,8 @@ export function VouchersPage() {
 
       <div className="qa-card">
         <h2>Voucher de uso único</h2>
-        {voucherFormError ? <div className="qa-error">{voucherFormError}</div> : null}
+        {voucherFormError ? <div className="qa-error" role="alert">{voucherFormError}</div> : null}
+        {voucherCreatedCode ? <div className="qa-alert" role="status">Voucher criado. Copie o código agora, ele não pode ser exibido de novo: <code>{voucherCreatedCode}</code></div> : null}
         <form className="qa-form-row" onSubmit={handleCreateVoucher}>
           <input aria-label="Código do voucher" disabled={Boolean(editingVoucherId)} placeholder={editingVoucherId ? "Código preservado (hash)" : "Código (use Gerar para um código seguro)"} value={voucherCode} onChange={(e) => setVoucherCode(e.target.value)} />
           {editingVoucherId ? null : <button type="button" className="qa-btn" onClick={() => setVoucherCode(generateVoucherCode())}>Gerar código seguro</button>}
@@ -350,7 +348,8 @@ export function VouchersPage() {
           as primeiras 5 pessoas que aplicarem o código ganham 90 dias de acesso; a 6ª tentativa
           é recusada e a campanha aparece como "esgotada" abaixo.
         </p>
-        {campaignFormError ? <div className="qa-error">{campaignFormError}</div> : null}
+        {campaignFormError ? <div className="qa-error" role="alert">{campaignFormError}</div> : null}
+        {campaignCreatedCode ? <div className="qa-alert" role="status">Campanha criada. Copie o código agora, ele não pode ser exibido de novo: <code>{campaignCreatedCode}</code></div> : null}
         <form className="qa-form-row" onSubmit={handleCreateCampaign}>
           <input aria-label="Código da campanha" disabled={Boolean(editingCampaignId)} placeholder={editingCampaignId ? "Código preservado (hash)" : "Código (ex.: LANCAMENTO20)"} value={campaignCode} onChange={(e) => setCampaignCode(e.target.value)} />
           <input aria-label="Rótulo" placeholder="Rótulo" value={campaignLabel} onChange={(e) => setCampaignLabel(e.target.value)} />

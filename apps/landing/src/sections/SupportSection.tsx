@@ -1,33 +1,25 @@
 import { Reveal } from "../components/Reveal";
-import { Icon } from "../components/Icon";
 import { useI18n } from "../i18n/I18nProvider";
+import { CONTACT_MAILTO, SUPPORT_MAILTO } from "../lib/contact";
 
 export function SupportSection() {
   const { t } = useI18n();
 
   return (
-    <section className="qts-section qts-support" id="suporte">
+    <section className="qts-section qts-support" id="suporte" aria-labelledby="qts-support-title">
       <div className="qts-container qts-support-grid">
-        <Reveal className="qts-support-card">
-          <span className="qts-support-card-icon">
-            <Icon name="lifePreserver" />
-          </span>
-          <span className="qts-eyebrow">{t.support.eyebrow1}</span>
-          <h2>{t.support.title1}</h2>
-          <p className="qts-section-lead">{t.support.body1}</p>
-          <a className="qts-btn qts-btn-ghost" href="mailto:contato@matheusbonotto.com.br">
-            {t.support.cta1}
+        <Reveal className="qts-support-main">
+          <h2 id="qts-support-title">{t.support.title}</h2>
+          <p className="qts-section-lead">{t.support.body}</p>
+          <a className="qts-btn qts-btn-primary" href={SUPPORT_MAILTO}>
+            {t.support.cta}
           </a>
         </Reveal>
-        <Reveal delay={0.08} className="qts-support-card qts-support-card-highlight">
-          <span className="qts-support-card-icon">
-            <Icon name="compass" />
-          </span>
-          <span className="qts-eyebrow">{t.support.eyebrow2}</span>
-          <h2>{t.support.title2}</h2>
-          <p className="qts-section-lead">{t.support.body2}</p>
-          <a className="qts-btn qts-btn-primary" href="mailto:contato@matheusbonotto.com.br">
-            {t.support.cta2}
+        <Reveal className="qts-support-aside" delay={0.08}>
+          <h3>{t.support.customTitle}</h3>
+          <p>{t.support.customBody}</p>
+          <a className="qts-btn qts-btn-ghost" href={CONTACT_MAILTO}>
+            {t.support.customCta}
           </a>
         </Reveal>
       </div>

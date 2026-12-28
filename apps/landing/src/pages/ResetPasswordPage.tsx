@@ -69,12 +69,11 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <main className="qts-privacy-page qts-reset-page">
+    <main id="conteudo" tabIndex={-1} className="qts-privacy-page qts-reset-page">
       <div className="qts-container qts-privacy-inner">
         <a className="qts-back-link" href={import.meta.env.BASE_URL}>
           {t.resetPassword.backLink}
         </a>
-        <span className="qts-eyebrow">{t.resetPassword.eyebrow}</span>
         <h1>{t.resetPassword.title}</h1>
         <p className="qts-section-lead">{t.resetPassword.lead}</p>
 

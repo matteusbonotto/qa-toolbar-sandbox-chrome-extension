@@ -41,7 +41,7 @@
     {
       key: "toolsMenuSearch",
       question: "Como encontro uma ferramenta rápido no menu Tools?",
-      answer: "Ao abrir o Tools, o cursor já fica no campo de busca: digite parte do nome (sem precisar de acento) e pressione Enter para abrir a primeira ferramenta encontrada. As ferramentas ficam em cinco seções (Evidências e relatórios, Inspeção e rede, Dados e formulários, Visual e layout, Ambiente); clique no título de uma seção para recolher ou expandir, e o navegador lembra sua escolha. Pass e Fail continuam a um clique na barra; a seta ao lado deles abre o menu Resultado, com os outros marcadores e o Status do teste.",
+      answer: "Ao abrir o Tools, o cursor já fica no campo de busca: digite parte do nome (sem precisar de acento) e pressione Enter para abrir a primeira ferramenta encontrada. No topo ficam as Essenciais, as 8 ferramentas do dia a dia. As demais ficam em Avançado: clique uma vez para abrir, e o navegador lembra sua escolha. A busca procura em todas, inclusive nas avançadas. As setas do teclado andam pelo menu e Esc fecha. Pass e Fail continuam a um clique na barra; a seta ao lado deles abre o menu Resultado, com os outros marcadores e o Status do teste.",
     },
     {
       key: "recordingReload",
@@ -56,7 +56,7 @@
     {
       key: "firstAccess",
       question: "O que acontece no primeiro acesso depois de instalar a extensão?",
-      answer: "A instalação abre a página de demonstração e sincroniza uma sessão válida da landing page com a extensão. Depois do primeiro login confirmado, o tour guiado começa automaticamente uma única vez; ele continua disponível no painel Tutorial para você refazer quando quiser.",
+      answer: "A instalação abre a página de demonstração. São 3 passos: 1) entrar na sua conta; 2) escolher um perfil de uso e onde a barra aparece (só nos sites que você salvar ou em todos); 3) um tour rápido de 4 balões: Pass e Fail, print, menu Ferramentas e relatório. O tutorial completo, com todas as ferramentas, fica no painel Tutorial para fazer quando quiser.",
     },
     {
       key: "contextMenu",
@@ -111,7 +111,7 @@
     {
       key: "support",
       question: "Encontrei um problema ou tenho uma sugestão, para onde envio?",
-      answer: "Escreva para contato@matheusbonotto.com.br com o máximo de contexto possível: screenshot, passos e o que você esperava que acontecesse.",
+      answer: "Escreva para suporte@squidev.com.br com o máximo de contexto possível: screenshot, passos e o que você esperava que acontecesse.",
     },
   ];
 

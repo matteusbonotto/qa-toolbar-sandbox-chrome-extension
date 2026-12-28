@@ -291,8 +291,12 @@ function fulfillMultiTester(route) {
 }
 // The [TESTE] package talks to the isolated backend instead of production (package-extension-test.mjs),
 // so the Multi Testador mock has to answer there too or that whole section can never pass on it.
-await context.route(`${String(process.env.QTS_TEST_FUNCTIONS_BASE_URL || "http://127.0.0.1:54321/functions/v1").replace(/\/+$/, "")}/multi-tester`, (route) => fulfillMultiTester(route));
-await context.route("https://xhusvkylbouwtpcevgri.supabase.co/functions/v1/**", async (route) => {
+const testFunctionsBase = String(process.env.QTS_TEST_FUNCTIONS_BASE_URL || "http://127.0.0.1:54321/functions/v1").replace(/\/+$/, "");
+const fulfillLegalRegistration = (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ available: true, status: "payment_pending", softwareName: "QA Toolbar Sandbox", holderName: "Matheus Alves Bonotto Santos", protocolNumber: null, protocolDate: null, registrationNumber: null, grantDate: null, publicQueryUrl: null, publicNotice: null, updatedAt: new Date().toISOString() }) });
+// The same mocked Edge Functions answer on production (unpacked dev build) and on the isolated
+// backend the [TESTE] package is rewritten to (auth.js, legal-content.js, multi-tester.js), so
+// every section can pass on either build without touching a real backend.
+const fulfillFunctions = async (route) => {
   const name = new URL(route.request().url()).pathname.split("/").pop();
   if (name === "auth-sign-in" || name === "auth-refresh") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(fakeSession) });
   if (name === "access-status") {
@@ -304,9 +308,11 @@ await context.route("https://xhusvkylbouwtpcevgri.supabase.co/functions/v1/**", 
   if (name === "multi-tester") return fulfillMultiTester(route);
   // Domain-restricted voucher: the backend answers 409 voucher_domain_not_allowed (voucher-redeem).
   if (name === "voucher-redeem") return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "voucher_domain_not_allowed" }) });
-  if (name === "legal-registration") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ available: true, status: "payment_pending", softwareName: "QA Toolbar Sandbox", holderName: "Matheus Alves Bonotto Santos", protocolNumber: null, protocolDate: null, registrationNumber: null, grantDate: null, publicQueryUrl: null, publicNotice: null, updatedAt: new Date().toISOString() }) });
+  if (name === "legal-registration") return fulfillLegalRegistration(route);
   return route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "not_found" }) });
-});
+};
+await context.route(`${testFunctionsBase}/**`, fulfillFunctions);
+await context.route("https://xhusvkylbouwtpcevgri.supabase.co/functions/v1/**", fulfillFunctions);
 
 try {
   let worker = context.serviceWorkers()[0];
@@ -334,12 +340,16 @@ try {
   if (await installDemo.locator("#toolsButton:visible").count()) throw new Error("Protected Tools action remained visible while logged out");
   if (await installDemo.locator(".qts-tour-balloon").count()) throw new Error("Live tour started while the user was logged out");
   let loggedOutTourOptions = null;
+  // options.js strips ?tab=account with history.replaceState as soon as it boots, so matching the
+  // query raced the page (it failed whenever options loaded first). Match the page itself and prove
+  // the redirect by the panel that is actually active.
   for (let attempt = 0; attempt < 150 && !loggedOutTourOptions; attempt += 1) {
-    loggedOutTourOptions = context.pages().find((page) => page.url().startsWith(`chrome-extension://${extensionId}/src/options/options.html?tab=account`)) || null;
+    loggedOutTourOptions = context.pages().find((page) => page.url().startsWith(`chrome-extension://${extensionId}/src/options/options.html`)) || null;
     if (!loggedOutTourOptions) await new Promise((resolveOptions) => setTimeout(resolveOptions, 100));
   }
   if (!loggedOutTourOptions) throw new Error("Logged-out tutorial request did not redirect to Minha conta");
   await loggedOutTourOptions.waitForLoadState("domcontentloaded");
+  await loggedOutTourOptions.locator('.panel[data-panel="account"].isActive').waitFor({ timeout: 5_000 }).catch(() => {});
   if (!(await loggedOutTourOptions.locator('.panel[data-panel="account"].isActive').count())) throw new Error("Logged-out tutorial redirect did not activate Minha conta");
   await loggedOutTourOptions.close();
   const optionsOpened = context.waitForEvent("page", (page) => page.url().startsWith(`chrome-extension://${extensionId}/src/options/options.html`));
@@ -351,7 +361,9 @@ try {
     const current = (await chrome.storage.local.get("qtsUiStateV1")).qtsUiStateV1 || {};
     await chrome.storage.local.set({ qtsUiStateV1: { ...current, usageProfilePromptSeen: true } });
   });
-  if (new URL(options.url()).searchParams.get("tab") !== "account") throw new Error(`Logged-out login action did not target Minha conta: ${options.url()}`);
+  // options.js removes ?tab=account with history.replaceState right after boot, so the URL is not
+  // proof (it raced); the active Minha conta panel below is.
+  await options.locator('.panel[data-panel="account"].isActive').waitFor({ timeout: 5_000 }).catch(() => {});
   if (!(await options.locator('.panel[data-panel="account"].isActive').count())) throw new Error("Minha conta panel was not active after clicking Entrar");
   if (await options.locator("html").getAttribute("data-theme") !== "light") throw new Error("Fresh workspace did not default to light appearance");
   if (await options.locator('[data-color-family="blue"]').getAttribute("aria-checked") !== "true") throw new Error("Fresh workspace did not default to the blue family");
@@ -410,7 +422,9 @@ try {
   // that come from a signature-verified token (see auth.js's verifyAccessToken/
   // readVerifiedCachedAccess). Network is deliberately broken for this check so there's no way the
   // extension could quietly "fix itself" via a real re-fetch and mask a regression here.
-  await context.route("https://xhusvkylbouwtpcevgri.supabase.co/functions/v1/access-status", (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "simulated_outage_for_forgery_test" }) }));
+  // Both backends: the [TESTE] package asks the isolated one (see fulfillFunctions above).
+  const accessStatusUrls = ["https://xhusvkylbouwtpcevgri.supabase.co/functions/v1/access-status", `${testFunctionsBase}/access-status`];
+  for (const url of accessStatusUrls) await context.route(url, (route) => route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "simulated_outage_for_forgery_test" }) }));
   // chrome.* is only reachable from an extension page (like this options tab) or a content
   // script's isolated world - not from a plain page's own evaluate() context, which is why this
   // runs on `options` rather than `host`.
@@ -422,7 +436,7 @@ try {
     return chrome.runtime.sendMessage({ type: "qts:get-access-state", force: false });
   });
   if (forgeryResult?.active === true) throw new Error(`SECURITY REGRESSION: a forged, unsigned chrome.storage.local entry was trusted as active access: ${JSON.stringify(forgeryResult)}`);
-  await context.unroute("https://xhusvkylbouwtpcevgri.supabase.co/functions/v1/access-status");
+  for (const url of accessStatusUrls) await context.unroute(url);
   const recoveredResult = await options.evaluate(async () => {
     const stored = await chrome.storage.local.get("qtsAuthSessionV1");
     const session = stored.qtsAuthSessionV1;
@@ -458,6 +472,15 @@ try {
     throw new Error(`Demo site opened after login without the toolbar. URL=${firstAccessTourTabs[0].url()} diagnostics=${JSON.stringify(diagnostics)} worker=${workerErrors.join(" | ") || "none"}`, { cause: error });
   }
   trace("first-login demo toolbar injection verified");
+  // A new user starts with Avançado folded: only Essenciais are visible in Tools.
+  const freshAdvanced = await firstAccessTourTabs[0].locator("#qts-toolbar-host").evaluate((element) => ({
+    open: element.shadowRoot.getElementById("toolsAdvanced")?.classList.contains("isOpen"),
+    expanded: element.shadowRoot.getElementById("toolsAdvancedToggle")?.getAttribute("aria-expanded"),
+  }));
+  if (freshAdvanced.open !== false || freshAdvanced.expanded !== "false") throw new Error(`Fresh install should start with Avançado collapsed: ${JSON.stringify(freshAdvanced)}`);
+  // From here on the smoke drives advanced tools directly, like a user who opened Avançado once
+  // (the choice is remembered). The grouped-menu section below folds it again and re-checks both states.
+  await options.evaluate(() => chrome.storage.local.set({ qtsToolsMenuAdvancedOpenV1: true }));
   await firstAccessTourTabs[0].close();
   trace("first-login onboarding opens exactly one tour tab");
   // Founder rule 2026-10-23: the login form remembers the e-mails that signed in on this device
@@ -686,8 +709,11 @@ try {
   await popup.locator("#urlForm").waitFor({ state: "visible" });
   if (await popup.locator("#activeUrl").inputValue() !== "http://127.0.0.1:43117/popup-target?token=remove-me#section") throw new Error("Extension popup did not capture the active tab URL");
   if (await popup.locator("#sensitiveWarning").isHidden()) throw new Error("Extension popup did not warn about query/hash data");
-  await popup.locator("#client").selectOption({ index: 1 });
-  await popup.locator("#project").selectOption({ index: 1 });
+  // Cliente and Projeto are not asked anymore (same as the wizard): one Produto field, and the
+  // tutorial demo product is never preselected for a real URL.
+  if (await popup.locator("#client, #project").count()) throw new Error("Popup still asks for Cliente/Projeto");
+  if (!(await popup.locator("#advanced:not([open])").count())) throw new Error("Popup matching rule/display options are not collapsed under Avançado");
+  if (await popup.locator("#product").inputValue() === "qts-demo-product") throw new Error("Popup preselected the tutorial demo product for a real URL");
   await popup.locator("#product").selectOption({ index: 1 });
   await popup.locator('input[name="environment"]').first().check();
   const previewPattern = await popup.locator("#patternPreview").textContent();
@@ -807,7 +833,7 @@ try {
   await options.locator('[data-color-family="gray"]').click();
   await host.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--qts-ui-primary").trim() === "#94a3b8");
   await options.locator('[data-color-family="blue"]').click();
-  await host.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--qts-ui-primary").trim() === "#3b82f6");
+  await host.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--qts-ui-primary").trim() === "#4c9be8");
   await host.waitForFunction(() => document.querySelector("#qts-toolbar-host")?.dataset.theme === "dark");
   // Founder rule 2026-10-23: with "Todos os sites" on, a site that no environment owns gets the bar
   // in the color theme picked in Settings (blue-dark here), not a fixed color.
@@ -815,9 +841,9 @@ try {
   await options.evaluate(async () => window.QTS_STORAGE.saveSiteScope({ mode: "all", patterns: [] }));
   const allSitesPage = await context.newPage();
   await allSitesPage.goto("http://localhost:43117/all-sites-theme");
-  await allSitesPage.waitForFunction(() => document.querySelector("#qts-toolbar-host")?.shadowRoot?.getElementById("bar")?.style.getPropertyValue("--qts-bg") === "#3b82f6", null, { timeout: 15_000 }).catch(async (error) => {
+  await allSitesPage.waitForFunction(() => document.querySelector("#qts-toolbar-host")?.shadowRoot?.getElementById("bar")?.style.getPropertyValue("--qts-bg") === "#4c9be8", null, { timeout: 15_000 }).catch(async (error) => {
     const actual = await allSitesPage.evaluate(() => document.querySelector("#qts-toolbar-host")?.shadowRoot?.getElementById("bar")?.style.getPropertyValue("--qts-bg") || "no toolbar").catch(() => "unreadable");
-    throw new Error(`All-sites toolbar did not follow the selected color theme (expected #3b82f6, got ${actual})`, { cause: error });
+    throw new Error(`All-sites toolbar did not follow the selected color theme (expected #4c9be8, got ${actual})`, { cause: error });
   });
   // Founder request 2026-10-23: the product logo replaces the environment name there, loaded from the
   // extension (web-accessible icons/icon-48.png), so the image must really load on the page.
@@ -834,7 +860,7 @@ try {
   await allSitesPage.waitForFunction(() => document.querySelector("#qts-toolbar-host")?.shadowRoot?.getElementById("bar")?.style.getPropertyValue("--qts-bg") === "#22c55e");
   await allSitesPage.close();
   await options.locator('[data-color-family="blue"]').click();
-  await host.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--qts-ui-primary").trim() === "#3b82f6");
+  await host.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--qts-ui-primary").trim() === "#4c9be8");
   await options.evaluate(async (scope) => window.QTS_STORAGE.saveSiteScope(scope), scopeBeforeAllSites);
   trace("all-sites toolbar follows the selected color theme");
 
@@ -844,15 +870,29 @@ try {
     delete current.usageProfilePromptSeen;
     await chrome.storage.local.set({ qtsUiStateV1: current });
   });
+  // First-run flow (audit 2026-12-28): the profile step and the tour used to open together, the
+  // modal covering "Passo 1 de 30". Now the profile is "Passo 2 de 3" and the 4-balloon quick tour
+  // starts only after it closes. ?qtsTutorial=quick is what background.js opens after first login.
   const profilePage = await context.newPage();
-  await profilePage.goto("http://127.0.0.1:43117/app");
+  await profilePage.goto("http://127.0.0.1:43117/app?qtsTutorial=quick");
   const profileAutomation = profilePage.locator("#qts-toolbar-host").locator('[data-profile="automation"]');
   await profileAutomation.waitFor({ timeout: 15_000 }).catch((error) => { throw new Error("Usage profile prompt did not open by itself", { cause: error }); });
+  await profilePage.waitForTimeout(800); // let any concurrently started tour render before asserting it did not
+  if (await profilePage.locator(".qts-tour-balloon").count()) throw new Error("Quick tour opened at the same time as the profile step");
+  if (!(await profilePage.locator("#qts-toolbar-host").getByText("Passo 2 de 3").count())) throw new Error("Profile step is not labelled as step 2 of the first-run flow");
+  if (await profilePage.locator('input[name="qtsUsageScope"]').count() !== 2) throw new Error("First-run profile step does not offer where the bar shows up");
   await profilePage.screenshot({ path: resolve(evidencePath, "extension-usage-profile.png"), fullPage: false });
   const profileBox = await profileAutomation.boundingBox();
   if (!profileBox || profileBox.width < 200 || profileBox.x < 0 || profileBox.x + profileBox.width > (profilePage.viewportSize()?.width || 1280)) throw new Error(`Usage profile card does not fit the viewport: ${JSON.stringify(profileBox)}`);
   await profileAutomation.click();
-  await profilePage.waitForTimeout(1_000);
+  await profilePage.locator(".qts-tour-balloon .qts-tour-step").filter({ hasText: /Passo 1 de 4/ }).waitFor({ timeout: 10_000 }).catch((error) => { throw new Error("Quick 4-step tour did not start after the profile step closed", { cause: error }); });
+  if (await profilePage.locator("#qts-toolbar-host").locator("[data-profile]").count()) throw new Error("Profile step stayed open under the quick tour");
+  const pagesBeforeQuickSkip = context.pages().length;
+  await profilePage.locator(".qts-tour-balloon:visible [data-tour-skip]").evaluate((button) => button.click());
+  await profilePage.waitForTimeout(800); // a redirect would open a Settings tab within this window
+  if (await profilePage.locator(".qts-tour-balloon").count()) throw new Error("Skipping the quick tour did not close it");
+  if (context.pages().length !== pagesBeforeQuickSkip) throw new Error("Skipping the quick tour forced the long Settings tour on a new user");
+  if (await options.evaluate(async () => (await window.QTS_STORAGE.getTutorialProgress()).dismissedBannerAt)) throw new Error("Skipping the quick tour dismissed the invitation to the full tutorial");
   const profilePrefs = await options.evaluate(async () => (await window.QTS_STORAGE.getWorkspace()).preferences);
   if (!profilePrefs.pinnedTools.includes("forceHttp") || profilePrefs.enabledTools.includes("qrCode")) throw new Error(`Automation profile was not applied: ${JSON.stringify({ pinned: profilePrefs.pinnedTools, enabled: profilePrefs.enabledTools })}`);
   await profilePage.reload();
@@ -903,7 +943,7 @@ try {
   // Settings keeps the fixed purple regardless of what the user picked (screenshotted as evidence
   // since it's easy for this specific surface to silently drift back out of sync with the rest).
   const optionsAccent = await options.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim());
-  if (optionsAccent !== "#3b82f6") throw new Error(`Settings page --accent did not follow the selected color theme: ${optionsAccent}`);
+  if (optionsAccent !== "#4c9be8") throw new Error(`Settings page --accent did not follow the selected color theme: ${optionsAccent}`);
   await options.locator('.navItem[data-tab="workspace"]').click();
   const workspaceSearch = options.locator("#workspaceSearch");
   await workspaceSearch.evaluate((input) => {
@@ -943,28 +983,73 @@ try {
   if (!toolRowWidths.length || Math.max(...toolRowWidths) - Math.min(...toolRowWidths) > 1) {
     throw new Error(`Tools menu rows do not share a uniform width: ${toolRowWidths.join(",")}`);
   }
-  // Simplified Tools menu (founder request 2026-10-08): every tool lives in one of five sections,
-  // nothing is left loose in the flat list, and the search filters across all of them.
+  // Simplified Tools menu (founder requests 2026-10-08 and 2026-12-28): every tool lives in a
+  // section, nothing is left loose, the 8 everyday tools are in Essenciais and every other section
+  // sits inside one collapsed "Avançado" block. Search still filters across all of them.
   const groupedMenu = await host.locator("#qts-toolbar-host").evaluate((element) => {
     const root = element.shadowRoot;
+    const visible = (node) => getComputedStyle(node).display !== "none" && node.getBoundingClientRect().height > 0;
     return {
       sections: root.querySelectorAll(".qts-tools-group:not([hidden])").length,
-      loose: [...root.querySelectorAll("#toolsMenu > button")].map((button) => button.id).filter((id) => id !== "disableAllToolsMenuItem"),
+      loose: [...root.querySelectorAll("#toolsMenu > button")].map((button) => button.id).filter((id) => !["disableAllToolsMenuItem", "toolsAdvancedToggle"].includes(id)),
+      essentials: [...root.querySelectorAll('[data-tools-group="essential"] .qts-tools-group-body > button')].filter(visible).map((button) => button.id),
+      headerFontSize: parseFloat(getComputedStyle(root.querySelector(".qts-tools-group-head")).fontSize),
     };
   });
-  if (groupedMenu.sections !== 5 || groupedMenu.loose.length) throw new Error(`Tools menu is not fully grouped: ${JSON.stringify(groupedMenu)}`);
+  if (groupedMenu.sections !== 6 || groupedMenu.loose.length) throw new Error(`Tools menu is not fully grouped: ${JSON.stringify(groupedMenu)}`);
+  if ([...groupedMenu.essentials].sort().join(",") !== ["notesMenuItem", "statusMenuItem", "reportBuilderMenuItem", "stepsRecorderMenuItem", "fakerFillMenuItem", "forceHttpMenuItem", "inspectorsMenuItem", "errorMonitorMenuItem"].sort().join(",")) throw new Error(`Essenciais section does not list the 8 everyday tools: ${groupedMenu.essentials.join(",")}`);
+  if (await host.locator("#toolsAdvancedToggle").getAttribute("aria-expanded") === "true") await host.locator("#toolsAdvancedToggle").click();
+  if (await host.locator("#toolsAdvanced").isVisible() || await host.locator("#toolsAdvancedToggle").getAttribute("aria-expanded") !== "false") throw new Error("Folding Avançado did not hide the advanced sections");
+  if (await host.locator("#jsonStudioMenuItem").isVisible()) throw new Error("Advanced tool stayed visible with Avançado folded");
+  if (!(await options.evaluate(async () => (await chrome.storage.local.get("qtsToolsMenuAdvancedOpenV1")).qtsToolsMenuAdvancedOpenV1 === false))) throw new Error("Folding Avançado was not remembered");
+  if (groupedMenu.headerFontSize < 12) throw new Error(`Tools section headers are below 12px: ${groupedMenu.headerFontSize}`);
   await host.locator("#toolsSearch").fill("json");
   const searchHits = await host.locator("#toolsMenu .qts-tools-group-body > button").evaluateAll((buttons) => buttons.filter((button) => getComputedStyle(button).display !== "none").map((button) => button.id));
   if (searchHits.join(",") !== "jsonStudioMenuItem") throw new Error(`Tools search did not filter to JSON Studio: ${searchHits.join(",")}`);
   await host.locator("#toolsSearch").fill("zzz-nada");
   await host.locator("#toolsSearchEmpty:not([hidden])").waitFor({ timeout: 2_000 });
   await host.locator("#toolsSearch").fill("");
+  if (await host.locator("#jsonStudioMenuItem").isVisible()) throw new Error("Clearing the search did not fold the Avançado block back");
+  await host.locator("#toolsAdvancedToggle").click();
+  if (!(await host.locator("#toolsMenu.isOpen").count())) throw new Error("Opening Avançado closed the Tools menu");
+  if (!(await host.locator("#jsonStudioMenuItem").isVisible())) throw new Error("Avançado did not reveal the advanced tools");
+  if (!(await options.evaluate(async () => (await chrome.storage.local.get("qtsToolsMenuAdvancedOpenV1")).qtsToolsMenuAdvancedOpenV1 === true))) throw new Error("Avançado open state was not remembered");
   await host.locator('[data-tools-group="inspect"] .qts-tools-group-head').click();
   if (!(await host.locator("#toolsMenu.isOpen").count())) throw new Error("Collapsing a Tools section closed the menu");
   if (await host.locator("#jsonStudioMenuItem").isVisible()) throw new Error("Collapsed Tools section still shows its rows");
   await host.locator('[data-tools-group="inspect"] .qts-tools-group-head').click();
-  trace("grouped Tools menu verified (5 sections, search filter + empty state, collapse keeps menu open)");
+  // Keyboard: arrows move through the rows, Esc closes and gives focus back to Tools, which shows
+  // a visible focus ring (audit 2026-12-28: no :focus-visible anywhere on the bar).
+  await host.locator("#toolsSearch").focus();
+  await host.keyboard.press("ArrowDown");
+  const focusedAfterArrow = await host.locator("#qts-toolbar-host").evaluate((element) => element.shadowRoot.activeElement?.closest?.("#toolsMenu") ? element.shadowRoot.activeElement.tagName : "");
+  if (focusedAfterArrow !== "BUTTON") throw new Error(`ArrowDown did not move focus to a Tools row: ${focusedAfterArrow}`);
+  await host.keyboard.press("Escape");
+  if (await host.locator("#toolsMenu.isOpen").count()) throw new Error("Esc did not close the Tools menu");
+  const toolsFocus = await host.locator("#qts-toolbar-host").evaluate((element) => {
+    const active = element.shadowRoot.activeElement;
+    const style = active ? getComputedStyle(active) : null;
+    return { id: active?.id || "", outline: style ? `${style.outlineStyle} ${style.outlineWidth}` : "", expanded: element.shadowRoot.getElementById("toolsButton").getAttribute("aria-expanded") };
+  });
+  if (toolsFocus.id !== "toolsButton" || !toolsFocus.outline.startsWith("solid") || toolsFocus.expanded !== "false") throw new Error(`Esc did not return a visibly focused Tools button: ${JSON.stringify(toolsFocus)}`);
   await host.locator("#toolsButton").click();
+  await host.locator("#toolsMenu.isOpen").waitFor();
+  await host.mouse.click(700, 600);
+  if (await host.locator("#toolsMenu.isOpen").count()) throw new Error("Clicking the page did not close the Tools menu");
+  await host.locator("#toolsButton").click();
+  await host.locator("#toolsMenu.isOpen").waitFor();
+  await host.locator("#shapesMenuItem").click();
+  await host.locator("#shapeTypeMenu:not(.isHidden)").waitFor();
+  await host.keyboard.press("Escape");
+  if (await host.locator("#shapeTypeMenu:not(.isHidden)").count()) throw new Error("Esc left the Shapes submenu open over the Tools rows");
+  if (!(await host.locator("#toolsMenu.isOpen").count())) throw new Error("Esc on the Shapes submenu closed Tools too (should close only the topmost surface)");
+  await host.locator("#statusMenuItem").click();
+  await host.locator('#qts-test-status-modal [role="dialog"][aria-modal="true"]').waitFor({ timeout: 3_000 });
+  await host.keyboard.press("Escape");
+  if (await host.locator("#qts-test-status-modal").count()) throw new Error("Esc did not close the Status do teste modal");
+  const unnamedIconButtons = await host.locator("#qts-toolbar-host").evaluate((element) => [...element.shadowRoot.querySelectorAll("#bar button")].filter((button) => !button.getAttribute("aria-label") && !button.textContent.trim()).map((button) => button.id));
+  if (unnamedIconButtons.length) throw new Error(`Icon-only bar buttons without an accessible name: ${unnamedIconButtons.join(",")}`);
+  trace("grouped Tools menu verified (Essenciais + collapsed Avançado, search, keyboard, Esc, outside click, focus ring, named icon buttons)");
   await host.locator("#qts-toolbar-host").evaluate((element) => { element.dataset.toolbarPosition = "left"; });
   const verticalAlignment = await host.locator("#qts-toolbar-host").evaluate((element) => {
     const shadow = element.shadowRoot;
@@ -1227,11 +1312,11 @@ try {
   await host.locator("#toolsButton").click();
   await host.locator("main").dispatchEvent("mousedown", { button: 0, clientX: 300, clientY: 300 });
   const mouseFill = await host.locator("#qts-mouse-view-overlay .qts-mouse-left").evaluate((node) => getComputedStyle(node).fill);
-  if (mouseFill !== "rgb(59, 130, 246)") throw new Error(`Color theme preset did not reach the Key View mouse overlay: ${mouseFill}`);
+  if (mouseFill !== "rgb(76, 155, 232)") throw new Error(`Color theme preset did not reach the Key View mouse overlay: ${mouseFill}`);
   await host.locator("main").dispatchEvent("mouseup", { button: 0, clientX: 300, clientY: 300 });
   await host.locator("main").dispatchEvent("wheel", { deltaY: 120, clientX: 300, clientY: 300 });
   const scrollFill = await host.locator("#qts-mouse-view-overlay .qts-mouse-wheel").evaluate((node) => getComputedStyle(node).fill);
-  if (scrollFill !== "rgb(59, 130, 246)") throw new Error(`Color theme preset did not reach the Key View scroll indicator: ${scrollFill}`);
+  if (scrollFill !== "rgb(76, 155, 232)") throw new Error(`Color theme preset did not reach the Key View scroll indicator: ${scrollFill}`);
   await host.locator("#toolsButton").click();
   await host.locator("#keyViewMenuItem").click();
   await host.locator("#drawerHeaderToggle").click();
@@ -1240,7 +1325,7 @@ try {
   await options.locator('.settingsAccordion:has(#colorThemeReset)').evaluate((accordion) => { accordion.open = true; });
   if (await options.locator('[data-color-family="blue"]').getAttribute("aria-checked") !== "true") throw new Error("Selected color family did not stay marked as checked");
   await options.locator("#colorThemeReset").click();
-  await host.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--qts-ui-primary").trim() === "#2563eb");
+  await host.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--qts-ui-primary").trim() === "#1f6dab");
   await host.locator("#toolsButton").click();
   await host.locator("#inputLabMenuItem").click();
   await host.locator(".qts-drawer").waitFor();
@@ -1312,6 +1397,21 @@ try {
   await host.getByText(/Relatório copiado|Informe copiado|Report copied/).waitFor({ timeout: 5_000 });
   await reportDrawer.locator("[data-report-copy-slack]").click();
   await host.locator("#qtsToastContainer").getByText(/Slack\/Teams/).waitFor({ timeout: 5_000 });
+  // Toasts (founder request 2026-12-28): compact corner cards, polite live region, closable, never
+  // centered over the page, identical messages merged and at most three on screen.
+  const toastLayout = await host.locator("#qts-toolbar-host").evaluate((element) => {
+    const root = element.shadowRoot;
+    const stack = root.getElementById("qtsToastContainer");
+    const toast = stack.querySelector(".qts-toast");
+    const box = toast.getBoundingClientRect();
+    return { role: stack.getAttribute("role"), live: stack.getAttribute("aria-live"), width: box.width, rightGap: window.innerWidth - box.right, leftGap: box.left, fontSize: parseFloat(getComputedStyle(toast).fontSize), closeLabel: toast.querySelector(".qts-toast-close")?.getAttribute("aria-label") || "", focusInside: stack.contains(root.activeElement) };
+  });
+  if (toastLayout.role !== "status" || toastLayout.live !== "polite" || toastLayout.width > 361 || toastLayout.fontSize < 13 || !toastLayout.closeLabel || toastLayout.focusInside || Math.min(toastLayout.rightGap, toastLayout.leftGap) > 40) throw new Error(`Toast is not a compact, accessible corner card: ${JSON.stringify(toastLayout)}`);
+  await host.locator("[data-report-copy-slack]").click().catch(() => {});
+  await host.locator("[data-report-copy-slack]").click().catch(() => {});
+  if (await host.locator("#qtsToastContainer .qts-toast").filter({ hasText: /Slack\/Teams/ }).count() > 1) throw new Error("Identical toasts were stacked instead of merged");
+  if (await host.locator("#qtsToastContainer .qts-toast").count() > 3) throw new Error("More than three toasts on screen");
+  await host.locator("#qtsToastContainer .qts-toast-close").first().click();
   await host.locator("#drawerClose").click();
   await host.locator("#toolsButton").click();
   await host.locator("#reportBuilderMenuItem").click();
@@ -1368,7 +1468,8 @@ try {
   await options.locator("#saveGeneralSettings").click();
   await host.locator("h1").press("Alt+Shift+I");
   await host.locator(".qts-drawer").waitFor();
-  if (!/Observador|Endpoint/i.test(await host.locator(".qts-drawer-head h2").textContent())) throw new Error("Custom shortcut did not open the configured tool");
+  const shortcutDrawerTitle = await host.locator(".qts-drawer-head h2").textContent();
+  if (!/Observador|Endpoint/i.test(shortcutDrawerTitle)) throw new Error(`Custom shortcut did not open the configured tool: "${shortcutDrawerTitle}"`);
   await host.locator("#drawerClose").click();
   trace("custom tool shortcut capture, persistence and execution verified");
 
@@ -1405,6 +1506,13 @@ try {
   if (await host.locator("body").evaluate((body) => body.classList.contains("qts-placement-mode"))) throw new Error("Placement cursor remained active after toggling Pass off");
   await host.locator("#markerMoreButton").click();
   await host.locator('[data-marker-pick="warning"]').click();
+  // Regression: toasts sit bottom-right, exactly where this marker goes; while placing they must let the click through.
+  const toastBlocksPlacement = await host.evaluate(() => {
+    const root = document.getElementById("qts-toolbar-host")?.shadowRoot;
+    const toast = root?.querySelector(".qts-toast");
+    return Boolean(toast && getComputedStyle(toast).pointerEvents !== "none");
+  });
+  if (toastBlocksPlacement) throw new Error("A visible toast still intercepts clicks during marker placement");
   await host.mouse.click(1320, 840);
   const warningMarker = host.locator(".qts-marker-body.isWarning");
   if (!(await warningMarker.isVisible())) throw new Error("Warning marker was not placed on click");
@@ -1620,7 +1728,7 @@ try {
     }
   }
   const defaultPixelPerfectColor = await host.locator("#pixelPerfectColor").inputValue();
-  if (defaultPixelPerfectColor.toLowerCase() !== "#2563eb") {
+  if (defaultPixelPerfectColor.toLowerCase() !== "#1f6dab") {
     throw new Error(`Pixel Perfect did not inherit the default primary theme color: ${defaultPixelPerfectColor}`);
   }
   await host.locator("#pixelPerfectMode").selectOption("horizontal");
@@ -3088,7 +3196,7 @@ try {
   if (!(await options.locator("#tutorialVideoPlayer").getAttribute("src"))?.includes("testStatus.webm")) throw new Error("Video dialog did not load the expected clip");
   await options.locator("#tutorialVideoComplete").click();
   await options.locator("#tutorialStepDoneDialog[open]").waitFor();
-  if ((await options.locator("#tutorialStepDoneTitle").innerText()) !== "Test Status concluído!") throw new Error("Completion modal did not show the right step title after finishing from the video dialog");
+  if ((await options.locator("#tutorialStepDoneTitle").innerText()) !== "Status do teste concluído!") throw new Error("Completion modal did not show the right step title after finishing from the video dialog");
   await options.locator("#tutorialStepNext").click();
   await options.locator("#tutorialVideoDialog[open]").waitFor();
   if (!(await options.locator("#tutorialVideoPlayer").getAttribute("src"))?.includes("passFail.webm")) throw new Error("Completion modal's Próximo did not open the next module's video");

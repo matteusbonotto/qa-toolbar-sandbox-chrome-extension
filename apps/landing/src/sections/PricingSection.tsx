@@ -1061,10 +1061,7 @@ export function PricingSection() {
     <section className="qts-section" id="planos">
       <div className="qts-container">
         <Reveal className="qts-section-head">
-          <div className="qts-section-head-main">
-            <span className="qts-eyebrow">{t.pricing.eyebrow}</span>
-            <h2>{t.pricing.title}</h2>
-          </div>
+          <h2>{t.pricing.title}</h2>
           <p className="qts-section-head-lead">{t.pricing.lead}</p>
         </Reveal>
 
@@ -1459,7 +1456,7 @@ export function PricingSection() {
           ) : null}
         </div>
 
-        <div className={`qts-pricing-grid${pricingLoading ? " is-loading" : ""}`} aria-busy={pricingLoading}>
+        <div className={`qts-pricing-grid${pricingLoading ? " is-loading" : ""}`} aria-busy={pricingLoading} data-stagger>
           {pricingPlans.map((plan) => {
             const planText = t.pricing.plans[plan.id];
             const unavailable = pricingError ? "-" : t.pricing.working;

@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -51,6 +52,9 @@ for (const target of targets) {
   if (!insideRoot || insideRoot.startsWith("..") || resolve(root, insideRoot) !== target) {
     throw new Error(`Refusing to clean unsafe automation path: ${target}`);
   }
+  // Only report what really existed: logging "removed" for every target made the legacy
+  // stripped-path folder above look like it was being recreated on each run (audit 2026-12-28).
+  if (!existsSync(target)) continue;
   await removeTarget(target);
   console.log(`[automation-clean] removed ${insideRoot}`);
 }

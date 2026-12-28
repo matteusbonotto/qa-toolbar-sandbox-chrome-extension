@@ -1166,7 +1166,12 @@ begin
   insert into public.entitlement_grants (user_id, plan_id, source, source_reference, expires_at)
   values (target_user_id, free_plan_id, 'trial', 'initial-free-trial', trial_end)
   on conflict (user_id, source, source_reference) where source_reference is not null
-  do update set plan_id = excluded.plan_id, revoked_at = null, expires_at = excluded.expires_at;
+  do update set plan_id = excluded.plan_id, expires_at = excluded.expires_at
+  where public.entitlement_grants.revoked_at is null;
+  -- Grant revogado (Admin ou cancel-access) não renasce no login: migration 20261228120000.
+  if not found then
+    raise exception 'free_trial_unavailable';
+  end if;
   return trial_end;
 end;
 $$;

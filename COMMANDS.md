@@ -276,7 +276,7 @@ Ver `docs/testing-strategy.md` para a tabela completa de camadas/quando rodar. C
 | `npm run security:repo` / `npm run security:extension` | Ver seção **Segurança** |
 | `npm run smoke:lp-admin` (= `npm run test:pages`) | Landing e Admin buildam e renderizam sem erro |
 | `npm run test:chrome` | Smoke completo em Chrome real, extensão carregada de verdade |
-| `npm run test:chrome:test-package` | Empacota um build de teste (`package:extension:test`) e roda o smoke contra ele, não contra os arquivos soltos |
+| `npm run test:chrome:test-package` | Empacota um build de teste (`package:extension:test`) e roda o smoke contra ele, não contra os arquivos soltos. O pacote reescreve para o backend isolado `auth.js`, `legal-content.js` e o Realtime de `multi-tester.js` (falha se sobrar o host de produção em qualquer arquivo de `src/`); o smoke responde as Edge Functions simuladas nos dois backends |
 | `npm run test:all:clean` | Tudo acima em sequência, a partir de `automation:clean` — gate obrigatório antes de PR/merge/release |
 
 ### `npm run automation:clean`

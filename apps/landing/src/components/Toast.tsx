@@ -10,9 +10,8 @@ interface ToastProps {
   action?: { label: string; onClick: () => void };
 }
 
-// Top-center, auto-dismissing, manually closeable - the shape every mainstream toast library
-// (react-hot-toast, sonner, etc.) settles on, so this stays instantly familiar instead of
-// inventing a bespoke pattern just for this one message slot. Fixed `width` (not just max-width)
+// Bottom-right (bottom, full width on phones), auto-dismissing, manually closeable. It used to sit
+// at the top centre, where it covered the navigation bar and its sign-in button. Fixed `width` (not just max-width)
 // on the card matters: without it, an auto-sized flex row lets a `flex:1; min-width:0` text span
 // collapse to a sliver during layout while the non-shrinking action/close buttons keep their full
 // width, which is what turned the message into a single narrow, many-line column.
@@ -23,9 +22,9 @@ export function Toast({ message, tone, onClose, closeLabel, action }: ToastProps
         <motion.div
           key={message}
           className={`qts-toast qts-toast-${tone}`}
-          initial={{ opacity: 0, y: -16, scale: 0.96 }}
+          initial={{ opacity: 0, y: 16, scale: 0.96 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -12, scale: 0.96 }}
+          exit={{ opacity: 0, y: 12, scale: 0.96 }}
           transition={{ duration: 0.2 }}
         >
           <Icon name={tone === "error" ? "exclamationTriangle" : "checkLg"} className="qts-toast-icon" />

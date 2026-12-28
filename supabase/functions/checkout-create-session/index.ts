@@ -99,6 +99,7 @@ serve(async (request) => {
   // could hold the slots of a limited campaign hostage (security audit 2026-10-22).
   const releaseVoucher = async () => {
     if (voucherDiscount) await admin.rpc("release_voucher_reservation", { request_id_input: input.requestId });
+    if (rewardDiscount) await admin.rpc("release_reward_discount", { request_id_input: input.requestId });
   };
   if (plan.key === "smoke-test") {
     await releaseVoucher();
@@ -122,7 +123,10 @@ serve(async (request) => {
   const { data: price, error: priceError } = await admin.from("stripe_prices")
     .select("provider_price_id").eq("plan_id", plan.id).eq("billing_cycle", input.billingCycle)
     .eq("is_active", true).maybeSingle();
-  if (priceError || !price) throw new ApiError(409, "price_not_configured");
+  if (priceError || !price) {
+    await releaseVoucher();
+    throw new ApiError(409, "price_not_configured");
+  }
 
   if (!voucherDiscount && !input.voucherCode) {
     const reserved = await admin.rpc("reserve_best_reward_discount", {
@@ -141,21 +145,26 @@ serve(async (request) => {
   // (or from any account-level key rotation) silently 404s here - test/live data is fully
   // isolated in Stripe, so the id simply doesn't exist under the current key. That used to bubble
   // up as an opaque unhandled error instead of just minting a fresh customer for the new mode.
-  if (customer) {
-    const stillValid = await stripe.customers.retrieve(customer.provider_customer_id)
-      .then((found) => !found.deleted)
-      .catch(() => false);
-    if (!stillValid) customer = null;
-  }
-  if (!customer) {
-    const created = await stripe.customers.create({ email: user.email, metadata: { supabase_user_id: user.id } }, {
-      idempotencyKey: `customer:${user.id}`,
-    });
-    const persisted = await admin.from("payment_customers").upsert({
-      user_id: user.id, provider: "stripe", provider_customer_id: created.id,
-    }, { onConflict: "user_id" }).select("provider_customer_id").single();
-    if (persisted.error || !persisted.data) throw new Error("Could not persist Stripe customer");
-    customer = persisted.data;
+  try {
+    if (customer) {
+      const stillValid = await stripe.customers.retrieve(customer.provider_customer_id)
+        .then((found) => !found.deleted)
+        .catch(() => false);
+      if (!stillValid) customer = null;
+    }
+    if (!customer) {
+      const created = await stripe.customers.create({ email: user.email, metadata: { supabase_user_id: user.id } }, {
+        idempotencyKey: `customer:${user.id}`,
+      });
+      const persisted = await admin.from("payment_customers").upsert({
+        user_id: user.id, provider: "stripe", provider_customer_id: created.id,
+      }, { onConflict: "user_id" }).select("provider_customer_id").single();
+      if (persisted.error || !persisted.data) throw new Error("Could not persist Stripe customer");
+      customer = persisted.data;
+    }
+  } catch (error) {
+    await releaseVoucher();
+    throw error;
   }
 
   if (input.referralCode) {
@@ -204,13 +213,11 @@ serve(async (request) => {
       subscription_data: { metadata: { supabase_user_id: user.id, plan_key: plan.key } },
     }, { idempotencyKey: `checkout:${user.id}:${input.requestId}` });
   } catch (error) {
-    if (voucherDiscount) await admin.rpc("release_voucher_reservation", { request_id_input: input.requestId });
-    if (rewardDiscount) await admin.rpc("release_reward_discount", { request_id_input: input.requestId });
+    await releaseVoucher();
     throw error;
   }
   if (!session.url?.startsWith("https://checkout.stripe.com/")) {
-    if (voucherDiscount) await admin.rpc("release_voucher_reservation", { request_id_input: input.requestId });
-    if (rewardDiscount) await admin.rpc("release_reward_discount", { request_id_input: input.requestId });
+    await releaseVoucher();
     throw new Error("Stripe returned an invalid Checkout URL");
   }
 

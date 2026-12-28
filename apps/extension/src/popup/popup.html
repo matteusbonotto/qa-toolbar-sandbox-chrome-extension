@@ -15,17 +15,19 @@
       <h1>Salvar URL no ambiente</h1>
       <label>URL da aba ativa<input id="activeUrl" type="url" readonly /></label>
       <div id="sensitiveWarning" class="warning" hidden>Esta URL contém query ou hash. Eles serão removidos por segurança.<label class="check"><input id="keepSensitive" type="checkbox" /> Manter query e hash mesmo assim</label></div>
-      <label>Cliente<select id="client" required></select></label>
-      <label>Projeto<select id="project" required></select></label>
-      <label>Produto<select id="product" required></select></label>
+      <label>Produto<select id="product" required aria-describedby="productHint"></select></label>
+      <p id="productHint" class="hint" hidden>Você ainda não criou um produto seu. O de demonstração serve só para o tutorial.</p>
+      <button id="createProduct" type="button" hidden>Criar meu produto em Configurações</button>
       <fieldset><legend>Ambientes</legend><div id="environments" class="toggles"></div></fieldset>
-      <label>Nome ou descrição (opcional)<input id="label" maxlength="120" /></label>
-      <fieldset><legend>Regra de correspondência</legend><div class="segmented">
-        <label><input type="radio" name="mode" value="exact" /> Exata</label>
-        <label><input type="radio" name="mode" value="path" checked /> Esta rota e abaixo</label>
-        <label><input type="radio" name="mode" value="domain" /> Domínio inteiro</label>
-      </div></fieldset>
-      <label>Exibir como<select id="displayMode"><option value="full">URL completa</option><option value="relative">Somente caminho</option></select></label>
+      <details id="advanced"><summary>Avançado</summary>
+        <label>Nome ou descrição (opcional)<input id="label" maxlength="120" /></label>
+        <fieldset><legend>Regra de correspondência</legend><div class="segmented">
+          <label><input type="radio" name="mode" value="exact" /> Exata</label>
+          <label><input type="radio" name="mode" value="path" checked /> Esta rota e abaixo</label>
+          <label><input type="radio" name="mode" value="domain" /> Domínio inteiro</label>
+        </div></fieldset>
+        <label>Exibir como<select id="displayMode"><option value="full">URL completa</option><option value="relative">Somente caminho</option></select></label>
+      </details>
       <div class="preview"><small>Padrão salvo</small><code id="patternPreview"></code><small>Exibição</small><code id="displayPreview"></code></div>
       <p id="message" class="message" role="status"></p>
       <button id="save" class="primary" type="submit">Salvar e reconhecer agora</button>

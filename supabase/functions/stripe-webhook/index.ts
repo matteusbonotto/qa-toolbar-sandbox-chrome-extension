@@ -8,6 +8,12 @@ function timestamp(value: number | null | undefined): string | null {
   return value ? new Date(value * 1000).toISOString() : null;
 }
 
+// Any failed write must surface as a 500 so Stripe retries; every call below is idempotent on retry.
+function requireOk<T extends { error: unknown }>(result: T, step: string): T {
+  if (result.error) throw new Error(`${step} failed`);
+  return result;
+}
+
 async function resolveUserId(customerId: string | null, metadataUserId?: string): Promise<string | null> {
   if (metadataUserId) return metadataUserId;
   if (!customerId) return null;
@@ -107,28 +113,31 @@ Deno.serve(async (request) => {
         typeof session.customer === "string" ? session.customer : session.customer?.id ?? null,
         session.metadata?.supabase_user_id,
       );
-      await admin.from("checkout_sessions").update({ status: "complete" })
-        .eq("provider_session_id", session.id);
+      requireOk(await admin.from("checkout_sessions").update({ status: "complete" })
+        .eq("provider_session_id", session.id), "checkout_sessions complete");
       const subscriptionId = typeof session.subscription === "string" ? session.subscription : session.subscription?.id;
       if (subscriptionId) subscription = await stripe.subscriptions.retrieve(subscriptionId);
       if (session.metadata?.voucher_request_id) {
-        await admin.rpc("finalize_voucher_reservation", { request_id_input: session.metadata.voucher_request_id });
+        requireOk(await admin.rpc("finalize_voucher_reservation", { request_id_input: session.metadata.voucher_request_id }),
+          "finalize_voucher_reservation");
       }
       if (session.metadata?.reward_request_id) {
-        await admin.rpc("finalize_reward_discount", {
+        requireOk(await admin.rpc("finalize_reward_discount", {
           request_id_input: session.metadata.reward_request_id,
           checkout_session_id_input: session.id,
-        });
+        }), "finalize_reward_discount");
       }
     } else if (event.type === "checkout.session.expired") {
       const session = event.data.object as Stripe.Checkout.Session;
-      await admin.from("checkout_sessions").update({ status: "expired" })
-        .eq("provider_session_id", session.id);
+      requireOk(await admin.from("checkout_sessions").update({ status: "expired" })
+        .eq("provider_session_id", session.id), "checkout_sessions expired");
       if (session.metadata?.voucher_request_id) {
-        await admin.rpc("release_voucher_reservation", { request_id_input: session.metadata.voucher_request_id });
+        requireOk(await admin.rpc("release_voucher_reservation", { request_id_input: session.metadata.voucher_request_id }),
+          "release_voucher_reservation");
       }
       if (session.metadata?.reward_request_id) {
-        await admin.rpc("release_reward_discount", { request_id_input: session.metadata.reward_request_id });
+        requireOk(await admin.rpc("release_reward_discount", { request_id_input: session.metadata.reward_request_id }),
+          "release_reward_discount");
       }
     } else if ([
       "customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted",
@@ -144,11 +153,11 @@ Deno.serve(async (request) => {
     if (subscription) userId = await synchronizeSubscription(subscription, event.created);
     if (event.type === "invoice.paid" && userId && Number(object.amount_paid ?? 0) > 0) {
       const invoice = event.data.object as Stripe.Invoice;
-      await admin.rpc("qualify_paid_referral", {
+      requireOk(await admin.rpc("qualify_paid_referral", {
         referred_user_id_input: userId,
         stripe_invoice_id_input: invoice.id,
         amount_minor_input: Number(object.amount_paid),
-      });
+      }), "qualify_paid_referral");
     }
     if (event.type === "invoice.payment_failed" && userId) {
       // Best-effort — a Resend outage or a missing/misconfigured secret must never fail the whole
@@ -174,27 +183,31 @@ Deno.serve(async (request) => {
       }
     }
     if (event.type === "charge.dispute.created" && userId) {
-      await admin.from("entitlement_grants").update({ revoked_at: new Date().toISOString() })
-        .eq("user_id", userId).eq("source", "subscription").is("revoked_at", null);
-      await admin.rpc("reverse_referral_points", {
+      requireOk(await admin.from("entitlement_grants").update({ revoked_at: new Date().toISOString() })
+        .eq("user_id", userId).eq("source", "subscription").is("revoked_at", null), "dispute revoke");
+      requireOk(await admin.rpc("reverse_referral_points", {
         referred_user_id_input: userId,
         provider_reference_input: event.id,
         reason_input: "charge_dispute",
-      });
+      }), "reverse_referral_points");
     }
     if (event.type === "charge.refunded" && userId && Number(object.amount_refunded ?? 0) > 0) {
-      await admin.rpc("reverse_referral_points", {
+      requireOk(await admin.rpc("reverse_referral_points", {
         referred_user_id_input: userId,
         provider_reference_input: event.id,
         reason_input: "charge_refunded",
-      });
+      }), "reverse_referral_points");
     }
 
     const amount = typeof object.amount_paid === "number" ? object.amount_paid
       : typeof object.amount_refunded === "number" ? object.amount_refunded
       : typeof object.amount === "number" ? object.amount
       : typeof object.amount_total === "number" ? object.amount_total : null;
-    await admin.from("payment_events").insert({
+    // payment_events has no unique key per webhook event: a retry after a later step failed must not
+    // insert a duplicate financial record. Lookup-then-insert is safe: the row is "processing" meanwhile.
+    const { data: recorded } = requireOk(await admin.from("payment_events").select("id")
+      .eq("webhook_event_id", webhookId).limit(1).maybeSingle(), "payment_events lookup");
+    if (!recorded) requireOk(await admin.from("payment_events").insert({
       webhook_event_id: webhookId,
       user_id: userId,
       provider_customer_id: customerId,
@@ -202,14 +215,14 @@ Deno.serve(async (request) => {
       event_type: event.type,
       amount_minor: amount,
       currency: typeof object.currency === "string" ? object.currency.toLowerCase() : null,
-    });
+    }), "payment_events insert");
     const handled = Boolean(subscription) || [
       "checkout.session.completed", "checkout.session.expired", "invoice.paid", "invoice.payment_failed",
       "charge.refunded", "charge.dispute.created", "charge.dispute.closed",
     ].includes(event.type);
-    await admin.from("webhook_events").update({
+    requireOk(await admin.from("webhook_events").update({
       status: handled ? "processed" : "ignored", processed_at: new Date().toISOString(),
-    }).eq("id", webhookId);
+    }).eq("id", webhookId), "webhook_events processed");
     return jsonResponse(request, { received: true });
   } catch (error) {
     await admin.from("webhook_events").update({

@@ -31,7 +31,8 @@ serve(async (request) => {
   // active subscription keep it in their wallet and checkout reserves it automatically.
   if (benefit?.kind === "discount_percent" && benefit.status === "available") {
     const { data: subscription } = await admin.from("subscriptions").select("provider_subscription_id")
-      .eq("user_id", user.id).in("status", ["active", "trialing", "past_due"]).maybeSingle();
+      .eq("user_id", user.id).in("status", ["active", "trialing", "past_due"])
+      .order("updated_at", { ascending: false }).limit(1).maybeSingle();
     if (subscription?.provider_subscription_id) {
       const stripe = stripeClient();
       const coupon = await stripe.coupons.create({ percent_off: benefit.discount_percent!, duration: "once" }, {

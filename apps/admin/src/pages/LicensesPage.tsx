@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { createLicenseKey, deleteLicenseKey, listLicenseActivations, listLicenseKeys, listPlans, revokeLicenseKey, unrevokeLicenseKey } from "../lib/api";
+import { licenseSuffixError, optionalPositiveInteger } from "../lib/adminForms";
 import { errorMessage } from "../lib/errors";
 import { useAsyncData } from "../lib/useAsyncData";
 import { useAuth } from "../lib/AuthProvider";
@@ -18,14 +19,21 @@ export function LicensesPage() {
 
   async function handleCreate(event: React.FormEvent) {
     event.preventDefault();
-    if (!suffix.trim() || !planId || !user) return;
+    if (busy || !user) return;
+    const activations = optionalPositiveInteger(maxActivations, 10000);
+    const problem = licenseSuffixError(suffix) ?? (planId ? null : "Selecione o plano da licença.")
+      ?? ("error" in activations ? `Máx. ativações: ${activations.error}` : activations.value === null ? "Informe o máximo de ativações." : null);
+    if (problem || "error" in activations || activations.value === null) {
+      setFormError(problem);
+      return;
+    }
     setBusy(true);
     setFormError(null);
     try {
       await createLicenseKey({
         keySuffix: suffix,
         planId,
-        maximumActivations: Number(maxActivations) || 1,
+        maximumActivations: activations.value,
         expiresAt: null,
         createdBy: user.id,
       });
@@ -58,7 +66,7 @@ export function LicensesPage() {
 
       <div className="qa-card">
         <h2>Nova chave</h2>
-        {formError ? <div className="qa-error">{formError}</div> : null}
+        {formError ? <div className="qa-error" role="alert">{formError}</div> : null}
         <form className="qa-form-row" onSubmit={handleCreate}>
           <input aria-label="Sufixo" placeholder="Sufixo (ex.: EMPRESA-2026)" value={suffix} onChange={(e) => setSuffix(e.target.value)} />
           <select aria-label="Plano" value={planId} onChange={(e) => setPlanId(e.target.value)}>

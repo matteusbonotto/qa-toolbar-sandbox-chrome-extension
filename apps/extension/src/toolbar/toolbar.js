@@ -525,13 +525,19 @@ const TOOLS_MENU_ITEM_KEY_BY_ID = Object.fromEntries(Object.entries(TOOLS_MENU_I
 // A-Z/Z-A/"mais usados" sort (preferences.toolsSortMode) still apply inside each section, and no
 // workspace schema changed. A registry key missing here falls into the last section, so a new tool
 // can never vanish from the menu. Notas/Formas are not registry tools; they open "evidence".
+// Founder request (2026-12-28, "simplificar"): the first section lists the eight tools a QA uses
+// every day; every other section sits inside one collapsed "Avançado" block (one click, remembered
+// in TOOLS_MENU_ADVANCED_KEY). Display-only again: enabledTools/pinnedTools are untouched, so an
+// existing workspace keeps every tool it had, and search/tour/shortcuts still reach advanced rows.
 const TOOLS_MENU_GROUPS = Object.freeze([
-  { key: "evidence", labelKey: "toolsGroupEvidence", staticItems: ["notesMenuItem", "shapesMenuItem"], tools: ["testStatus", "testSession", "stepsRecorder", "macroStudio", "reportBuilder", "multiTester"] },
-  { key: "inspect", labelKey: "toolsGroupInspect", tools: ["inspectors", "errorMonitor", "forceHttp", "jsonStudio", "clickSpy", "elementCapture", "languageValidator"] },
-  { key: "data", labelKey: "toolsGroupData", tools: ["fakerFill", "inputLab", "characterCounter", "multiClick", "testAccounts", "paymentMethods", "qrCode"] },
-  { key: "visual", labelKey: "toolsGroupVisual", tools: ["breakpoints", "pixelPerfect", "blurElements", "holofote", "keyView"] },
-  { key: "environment", labelKey: "toolsGroupEnvironment", tools: ["freezeClock", "clearSiteData", "resources"] },
+  { key: "essential", labelKey: "toolsGroupEssential", staticItems: ["notesMenuItem"], tools: ["testStatus", "reportBuilder", "stepsRecorder", "fakerFill", "forceHttp", "inspectors", "errorMonitor"] },
+  { key: "evidence", labelKey: "toolsGroupEvidence", advanced: true, staticItems: ["shapesMenuItem"], tools: ["testSession", "macroStudio", "multiTester"] },
+  { key: "inspect", labelKey: "toolsGroupInspect", advanced: true, tools: ["jsonStudio", "clickSpy", "elementCapture", "languageValidator"] },
+  { key: "data", labelKey: "toolsGroupData", advanced: true, tools: ["inputLab", "characterCounter", "multiClick", "testAccounts", "paymentMethods", "qrCode"] },
+  { key: "visual", labelKey: "toolsGroupVisual", advanced: true, tools: ["breakpoints", "pixelPerfect", "blurElements", "holofote", "keyView"] },
+  { key: "environment", labelKey: "toolsGroupEnvironment", advanced: true, tools: ["freezeClock", "clearSiteData", "resources"] },
 ]);
+const TOOLS_MENU_ADVANCED_KEY = "qtsToolsMenuAdvancedOpenV1";
 const TOOLS_MENU_GROUP_BY_KEY = Object.fromEntries(TOOLS_MENU_GROUPS.flatMap((group) => group.tools.map((key) => [key, group.key])));
 const TOOLS_MENU_COLLAPSED_KEY = "qtsToolsMenuCollapsedV1";
 
@@ -550,7 +556,9 @@ function handleCustomToolShortcut(event) {
   // composedPath()[0] is the real element inside the toolbar's shadow root; event.target is
   // retargeted to the host there, which made typing in a toolbar field fire custom shortcuts.
   const typingTarget = event.composedPath?.()[0] || event.target;
-  if (event.defaultPrevented || editableTypingTarget(typingTarget) || isKeyViewOwnSurface(event)) return;
+  // Focus on a bar button or modal (keyboard users now land there: Esc returns focus to Tools,
+  // modals take focus) must not disable the shortcuts; only real typing does.
+  if (event.defaultPrevented || editableTypingTarget(typingTarget)) return;
   const shortcut = customShortcutFromEvent(event);
   if (!shortcut) return;
   const entry = Object.entries(state.workspace?.preferences?.customShortcuts || {}).find(([, value]) => value === shortcut);
@@ -641,6 +649,19 @@ function refreshToolsMenuGroups() {
   });
   const empty = root.getElementById("toolsSearchEmpty");
   if (empty) empty.hidden = !query || totalMatches > 0;
+  const advancedCount = root.querySelector("#toolsAdvancedToggle [data-tools-advanced-count]");
+  if (advancedCount) {
+    const advancedItems = [...root.querySelectorAll("#toolsAdvanced .qts-tools-group-body > button")].filter((item) => !item.classList.contains("isPreferenceHidden"));
+    advancedCount.textContent = String(advancedItems.length);
+    root.getElementById("toolsAdvancedToggle").hidden = advancedItems.length === 0;
+  }
+}
+
+function setToolsAdvancedOpen(open, { persist = false } = {}) {
+  const root = state.shadowRoot;
+  root?.getElementById("toolsAdvanced")?.classList.toggle("isOpen", open);
+  root?.getElementById("toolsAdvancedToggle")?.setAttribute("aria-expanded", String(open));
+  if (persist) void chrome.storage.local.set({ [TOOLS_MENU_ADVANCED_KEY]: open }).catch(() => {});
 }
 
 function setToolsGroupCollapsed(group, collapsed) {
@@ -649,9 +670,10 @@ function setToolsGroupCollapsed(group, collapsed) {
 }
 
 async function applyStoredToolsMenuCollapse() {
-  const stored = await chrome.storage.local.get(TOOLS_MENU_COLLAPSED_KEY).catch(() => ({}));
+  const stored = await chrome.storage.local.get([TOOLS_MENU_COLLAPSED_KEY, TOOLS_MENU_ADVANCED_KEY]).catch(() => ({}));
   const collapsed = new Set(Array.isArray(stored[TOOLS_MENU_COLLAPSED_KEY]) ? stored[TOOLS_MENU_COLLAPSED_KEY] : []);
   state.shadowRoot?.querySelectorAll(".qts-tools-group").forEach((group) => setToolsGroupCollapsed(group, collapsed.has(group.dataset.toolsGroup)));
+  setToolsAdvancedOpen(stored[TOOLS_MENU_ADVANCED_KEY] === true);
 }
 
 function persistToolsMenuCollapse() {
@@ -663,6 +685,7 @@ function persistToolsMenuCollapse() {
 function revealToolsMenuItem(item) {
   const group = item?.closest?.(".qts-tools-group");
   if (group?.classList.contains("isCollapsed")) setToolsGroupCollapsed(group, false);
+  if (item?.closest?.("#toolsAdvanced")) setToolsAdvancedOpen(true);
 }
 
 function resetToolsMenuSearch() {
@@ -893,9 +916,9 @@ function buildShadowHost() {
 
   shadow.innerHTML = `
     <style>
-      :host { all: initial; --qts-ui-surface:#0c0c0c; --qts-ui-surface-2:#171717; --qts-ui-border:#343434; --qts-ui-text:#fff; --qts-ui-muted:#aaa; --qts-ui-shadow:rgba(0,0,0,.48); }
-      :host([data-theme="light"]) { --qts-ui-surface:#fff; --qts-ui-surface-2:#f0f3f8; --qts-ui-border:#b8c2d3; --qts-ui-text:#171a24; --qts-ui-muted:#58647a; --qts-ui-shadow:rgba(30,43,67,.22); }
-      @media (prefers-color-scheme:light) { :host([data-theme="system"]) { --qts-ui-surface:#fff; --qts-ui-surface-2:#f0f3f8; --qts-ui-border:#b8c2d3; --qts-ui-text:#171a24; --qts-ui-muted:#58647a; --qts-ui-shadow:rgba(30,43,67,.22); } }
+      :host { all: initial; --qts-ui-surface:#0a1428; --qts-ui-surface-2:#162033; --qts-ui-border:#2a3850; --qts-ui-text:#e8eef8; --qts-ui-muted:#a9b6ca; --qts-ui-shadow:rgba(2,8,20,.3); }
+      :host([data-theme="light"]) { --qts-ui-surface:#fff; --qts-ui-surface-2:#f1f4f8; --qts-ui-border:#d5dbe5; --qts-ui-text:#0a1428; --qts-ui-muted:#4a5568; --qts-ui-shadow:rgba(10,20,40,.12); }
+      @media (prefers-color-scheme:light) { :host([data-theme="system"]) { --qts-ui-surface:#fff; --qts-ui-surface-2:#f1f4f8; --qts-ui-border:#d5dbe5; --qts-ui-text:#0a1428; --qts-ui-muted:#4a5568; --qts-ui-shadow:rgba(10,20,40,.12); } }
       * { box-sizing: border-box; }
       input[type="checkbox"], input[type="radio"] { accent-color: var(--qts-ui-primary, #ef3340); }
       #bar {
@@ -970,7 +993,7 @@ function buildShadowHost() {
       :host([data-toolbar-position="left"]) #urlToggleButton,
       :host([data-toolbar-position="right"]) #urlToggleButton {
         width:38px; min-width:38px; max-width:38px; height:38px; min-height:38px; aspect-ratio:1; flex:0 0 38px; box-sizing:border-box; padding:0; border-radius:50%; justify-content:center;
-        background:color-mix(in srgb,var(--qts-ui-primary,#2563eb) 24%,rgba(0,0,0,.22));
+        background:color-mix(in srgb,var(--qts-ui-primary,#1f6dab) 24%,rgba(0,0,0,.22));
       }
       #verticalUrlPanel {
         position:fixed; top:8px; width:min(430px,calc(100vw - 82px)); padding:10px;
@@ -1016,8 +1039,8 @@ function buildShadowHost() {
       #loggedOutPanel { display: none; align-items: center; gap: 8px; }
       #bar.isLoggedOut #loggedOutPanel { display: flex; }
       #bar.isLoggedOut #right > *:not(#loggedOutPanel):not(#settingsButton):not(#minimizeButton) { display: none !important; }
-      #loggedOutMessage { font-size: 11px; font-weight: 800; white-space: nowrap; }
-      #loggedOutLoginButton { background: var(--qts-ui-primary, #ffd700); color: var(--qts-ui-primary-contrast, #111); border-color: #fff; }
+      #loggedOutMessage { font-size: 13px; font-weight: 800; white-space: nowrap; }
+      #loggedOutLoginButton { background: var(--qts-ui-primary, #4c9be8); color: var(--qts-ui-primary-contrast, #0d182b); border-color: #fff; }
       #left { min-width: 0; flex: 1 1 auto; height: 100%; display: flex; flex-direction: row; align-items: center; gap: 8px; }
       #right { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 0 0 auto; }
       /* No cap on how many tools can be pinned (founder decision, 2026-08-21) - beyond what fits
@@ -1039,7 +1062,7 @@ function buildShadowHost() {
       }
       .qts-edge-arrow i {
         display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-style: normal;
-        color: var(--qts-text, #fff); background: color-mix(in srgb, var(--qts-bg, #111) 72%, #000);
+        color: var(--qts-text, #fff); background: color-mix(in srgb, var(--qts-bg, #0d182b) 72%, #000);
         border: 1px solid rgba(255,255,255,.5); box-shadow: 0 2px 8px rgba(0,0,0,.35); transition: transform 140ms ease;
       }
       .qts-edge-arrow svg { width: 11px; height: 11px; }
@@ -1047,11 +1070,11 @@ function buildShadowHost() {
       /* The fade is the chevron's own backdrop, a gradient in the bar's colour (--qts-bg), so the
          chevron itself stays fully opaque on top of the content it hides. */
       [data-edge-axis="x"] > .qts-edge-arrow { width: 38px; align-self: stretch; margin-block: -4px -3px; }
-      [data-edge-axis="x"] > .qts-edge-arrow[data-edge="start"] { left: -4px; margin-right: -38px; justify-content: flex-start; padding-left: 2px; background: linear-gradient(to right, var(--qts-bg, #111) 62%, color-mix(in srgb, var(--qts-bg, #111) 0%, transparent)); }
-      [data-edge-axis="x"] > .qts-edge-arrow[data-edge="end"] { right: -4px; margin-left: -38px; justify-content: flex-end; padding-right: 2px; background: linear-gradient(to left, var(--qts-bg, #111) 62%, color-mix(in srgb, var(--qts-bg, #111) 0%, transparent)); }
+      [data-edge-axis="x"] > .qts-edge-arrow[data-edge="start"] { left: -4px; margin-right: -38px; justify-content: flex-start; padding-left: 2px; background: linear-gradient(to right, var(--qts-bg, #0d182b) 62%, color-mix(in srgb, var(--qts-bg, #0d182b) 0%, transparent)); }
+      [data-edge-axis="x"] > .qts-edge-arrow[data-edge="end"] { right: -4px; margin-left: -38px; justify-content: flex-end; padding-right: 2px; background: linear-gradient(to left, var(--qts-bg, #0d182b) 62%, color-mix(in srgb, var(--qts-bg, #0d182b) 0%, transparent)); }
       [data-edge-axis="y"] > .qts-edge-arrow { width: 100%; height: 38px; justify-content: center; }
-      [data-edge-axis="y"] > .qts-edge-arrow[data-edge="start"] { top: -4px; margin: 0 0 -38px !important; align-items: flex-start; padding-top: 2px; background: linear-gradient(to bottom, var(--qts-bg, #111) 62%, color-mix(in srgb, var(--qts-bg, #111) 0%, transparent)); }
-      [data-edge-axis="y"] > .qts-edge-arrow[data-edge="end"] { bottom: -4px; margin: -38px 0 0 !important; align-items: flex-end; padding-bottom: 2px; background: linear-gradient(to top, var(--qts-bg, #111) 62%, color-mix(in srgb, var(--qts-bg, #111) 0%, transparent)); }
+      [data-edge-axis="y"] > .qts-edge-arrow[data-edge="start"] { top: -4px; margin: 0 0 -38px !important; align-items: flex-start; padding-top: 2px; background: linear-gradient(to bottom, var(--qts-bg, #0d182b) 62%, color-mix(in srgb, var(--qts-bg, #0d182b) 0%, transparent)); }
+      [data-edge-axis="y"] > .qts-edge-arrow[data-edge="end"] { bottom: -4px; margin: -38px 0 0 !important; align-items: flex-end; padding-bottom: 2px; background: linear-gradient(to top, var(--qts-bg, #0d182b) 62%, color-mix(in srgb, var(--qts-bg, #0d182b) 0%, transparent)); }
       .qts-edge-scroller.canScrollStart > .qts-edge-arrow[data-edge="start"],
       .qts-edge-scroller.canScrollEnd > .qts-edge-arrow[data-edge="end"] { opacity: 1; pointer-events: auto; }
       @media (prefers-reduced-motion: reduce) { .qts-edge-scroller { scroll-behavior: auto; } .qts-edge-arrow, .qts-edge-arrow i { transition: none; } }
@@ -1077,7 +1100,7 @@ function buildShadowHost() {
       #currentUrl {
         position: relative; min-width: 150px; max-width: min(34vw, 620px); height: 24px; padding: 0 11px 0 31px;
         display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid rgba(0,0,0,.2);
-        border-radius: 999px; background: rgba(255,255,255,.94); color: #17191f; font-size: 11px; line-height: 22px;
+        border-radius: 999px; background: rgba(255,255,255,.94); color: #17191f; font-size: 13px; line-height: 22px;
         font-weight: 650; box-shadow: inset 0 1px 2px rgba(0,0,0,.11); direction: ltr;
       }
       #currentUrl::before {
@@ -1085,11 +1108,11 @@ function buildShadowHost() {
         -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 0a8 8 0 1 0 0 16A8 8 0 0 0 8 0Zm0 1.5c.69 0 1.58 1.45 1.94 4.044H6.06C6.42 2.95 7.31 1.5 8 1.5ZM1.5 8c0-.323.024-.64.07-.95h3.37A15.7 15.7 0 0 0 4.9 8c0 .323.014.64.04.95H1.57A6.6 6.6 0 0 1 1.5 8Zm4.52 0c0-.326.015-.644.044-.95h3.872c.029.306.044.624.044.95 0 .326-.015.644-.044.95H6.064A10.5 10.5 0 0 1 6.02 8Zm5.04-.95h3.37c.046.31.07.627.07.95 0 .323-.024.64-.07.95h-3.37c.026-.31.04-.627.04-.95 0-.323-.014-.64-.04-.95ZM2.146 10.456H5.1c.15.866.38 1.676.67 2.386a6.5 6.5 0 0 1-3.624-2.386Zm3.914 0h3.88C9.58 13.05 8.69 14.5 8 14.5c-.69 0-1.58-1.45-1.94-4.044Z'/%3E%3C/svg%3E") center/contain no-repeat;
         mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 0a8 8 0 1 0 0 16A8 8 0 0 0 8 0Zm0 1.5c.69 0 1.58 1.45 1.94 4.044H6.06C6.42 2.95 7.31 1.5 8 1.5ZM1.5 8c0-.323.024-.64.07-.95h3.37A15.7 15.7 0 0 0 4.9 8c0 .323.014.64.04.95H1.57A6.6 6.6 0 0 1 1.5 8Zm4.52 0c0-.326.015-.644.044-.95h3.872c.029.306.044.624.044.95 0 .326-.015.644-.044.95H6.064A10.5 10.5 0 0 1 6.02 8Zm5.04-.95h3.37c.046.31.07.627.07.95 0 .323-.024.64-.07.95h-3.37c.026-.31.04-.627.04-.95 0-.323-.014-.64-.04-.95ZM2.146 10.456H5.1c.15.866.38 1.676.67 2.386a6.5 6.5 0 0 1-3.624-2.386Zm3.914 0h3.88C9.58 13.05 8.69 14.5 8 14.5c-.69 0-1.58-1.45-1.94-4.044Z'/%3E%3C/svg%3E") center/contain no-repeat;
       }
-      .qts-test-environment-badge { padding: 4px 8px; border-radius: 999px; background: #111; color: #ffd700; border: 2px solid #ffd700; font-size: 10px; letter-spacing: .06em; }
+      .qts-test-environment-badge { padding: 4px 8px; border-radius: 999px; background: #0d182b; color: #4c9be8; border: 2px solid #4c9be8; font-size: 12px; letter-spacing: .06em; }
       button {
         all: unset; box-sizing: border-box; cursor: pointer; height: 24px; padding: 0 9px;
         display: inline-flex; align-items: center; gap: 5px; border-radius: 7px;
-        background: rgba(0,0,0,.2); color: inherit; font: inherit; font-size: 11px; font-weight: 800;
+        background: rgba(0,0,0,.2); color: inherit; font: inherit; font-size: 13px; font-weight: 800;
         border: 1px solid rgba(255,255,255,.35); white-space: nowrap;
       }
       button:hover { background: rgba(0,0,0,.32); }
@@ -1098,19 +1121,19 @@ function buildShadowHost() {
       .qts-user-pinned { position: relative; }
       .qts-pin-badge {
         position: absolute; top: -3px; right: -3px; width: 11px; height: 11px; border-radius: 50%;
-        background: var(--qts-ui-primary, #ffd700); border: 1px solid #171717; display: flex; align-items: center; justify-content: center;
+        background: var(--qts-ui-primary, #4c9be8); border: 1px solid #162033; display: flex; align-items: center; justify-content: center;
       }
-      .qts-pin-badge svg { width: 7px; height: 7px; fill: #171717; }
-      button.isActive { background: var(--qts-ui-primary, #ffd700) !important; color: var(--qts-ui-primary-contrast, #111) !important; border-color: #fff !important; }
+      .qts-pin-badge svg { width: 7px; height: 7px; fill: #162033; }
+      button.isActive { background: var(--qts-ui-primary, #4c9be8) !important; color: var(--qts-ui-primary-contrast, #0d182b) !important; border-color: #fff !important; }
       #clearAllButton.isHidden, .isHidden, .isPreferenceHidden { display: none !important; }
       #recordToggleButton.isActive { background: #c70e0e !important; color: #fff !important; border-color: #fff !important; animation: qts-rec-pulse 1.6s ease-in-out infinite; }
-      #recordToggleButton.isPaused { background: var(--qts-ui-primary, #ffd700) !important; color: var(--qts-ui-primary-contrast, #111) !important; animation: none; }
+      #recordToggleButton.isPaused { background: var(--qts-ui-primary, #4c9be8) !important; color: var(--qts-ui-primary-contrast, #0d182b) !important; animation: none; }
       @keyframes qts-rec-pulse { 0%,100% { opacity: 1 } 50% { opacity: .55 } }
       #recordTimer { font-variant-numeric: tabular-nums; opacity: .9; }
       #restoreButton {
         all: unset; box-sizing: border-box; position: fixed; top: 6px; right: 8px; z-index: 2147483647;
         width: 30px; height: 26px; display: none; align-items: center; justify-content: center;
-        border: 1px solid color-mix(in srgb, var(--qts-ui-primary, #ffd700) 55%, transparent); border-radius: 9px; background: #0b0b0b; color: var(--qts-ui-primary, #ffd700);
+        border: 1px solid color-mix(in srgb, var(--qts-ui-primary, #4c9be8) 55%, transparent); border-radius: 9px; background: #0a1428; color: var(--qts-ui-primary, #4c9be8);
         font: 900 13px sans-serif; cursor: pointer; box-shadow: 0 8px 18px rgba(0,0,0,.34);
       }
       #restoreButton.isVisible { display: inline-flex; }
@@ -1121,32 +1144,49 @@ function buildShadowHost() {
       #toolsMenu {
         position: absolute; top: 30px; right: 0; width: 260px; padding: 7px; display: grid; gap: 5px;
         max-height: min(440px, calc(100vh - 56px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
-        border-radius: 10px; background: #0c0c0c; border: 1px solid rgba(255,255,255,.18);
+        border-radius: 10px; background: #0a1428; border: 1px solid rgba(255,255,255,.18);
         box-shadow: 0 16px 40px rgba(0,0,0,.45); opacity: 0; visibility: hidden; transform: translateY(-6px);
         transition: opacity 140ms ease, transform 140ms ease, visibility 140ms; color: #fff; z-index: 10;
       }
       #toolsMenu.isOpen { opacity: 1; visibility: visible; transform: translateY(0); }
       /* Sticky so the search stays reachable while scrolling a long menu; the outset shadow paints
          over the menu's 7px top padding so rows never show through above it. */
-      #toolsSearchWrap { position:sticky; top:-7px; z-index:3; box-shadow:0 -8px 0 1px var(--qts-ui-surface,#0c0c0c), 0 6px 0 0 var(--qts-ui-surface,#0c0c0c); display:flex; align-items:center; gap:6px; height:32px; padding:0 9px; border:1px solid var(--qts-ui-border,#2c2c2c); border-radius:7px; background:var(--qts-ui-surface-2,#171717); color:var(--qts-ui-muted,#aaa); }
-      #toolsSearchWrap:focus-within { border-color:var(--qts-ui-primary,#ffd700); }
+      #toolsSearchWrap { position:sticky; top:-7px; z-index:3; box-shadow:0 -8px 0 1px var(--qts-ui-surface,#0a1428), 0 6px 0 0 var(--qts-ui-surface,#0a1428); display:flex; align-items:center; gap:6px; height:32px; padding:0 9px; border:1px solid var(--qts-ui-border,#2a3850); border-radius:7px; background:var(--qts-ui-surface-2,#162033); color:var(--qts-ui-muted,#aaa); }
+      #toolsSearchWrap:focus-within { border-color:var(--qts-ui-primary,#4c9be8); box-shadow:0 -8px 0 1px var(--qts-ui-surface,#0a1428), 0 6px 0 0 var(--qts-ui-surface,#0a1428), inset 0 0 0 1px var(--qts-ui-primary,#4c9be8); }
+      #toolsMenu #toolsSearch:focus-visible { outline:none !important; box-shadow:none !important; } /* the wrapper shows focus */
       #toolsSearchWrap svg { width:15px; height:15px; flex:0 0 15px; }
       #toolsSearch { all:unset; flex:1; min-width:0; color:var(--qts-ui-text,#fff); font:600 12px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
       #toolsSearch::placeholder { color:var(--qts-ui-muted,#aaa); }
       .qts-tools-group { display:grid; gap:4px; }
       .qts-tools-group[hidden] { display:none; }
       .qts-tools-group-body { display:grid; gap:3px; }
-      #toolsMenu .qts-tools-group-head { height:26px; padding:0 4px !important; gap:6px; background:transparent !important; border-color:transparent !important; color:var(--qts-ui-muted,#aaa); font-size:10px; font-weight:800; letter-spacing:.05em; text-transform:uppercase; }
-      #toolsMenu .qts-tools-group-head:hover { color:var(--qts-ui-text,#fff); filter:none; }
-      #toolsMenu .qts-tools-group-head span { flex:1; text-align:left; }
-      #toolsMenu .qts-tools-group-head small { min-width:18px; padding:1px 6px; border-radius:99px; background:var(--qts-ui-surface-2,#171717); text-align:center; font-size:9px; letter-spacing:0; }
+      /* 12px minimum (WCAG audit 2026-12-28): the 9-10px uppercase headers were unreadable at 100% zoom. */
+      #toolsMenu :is(.qts-tools-group-head, #toolsAdvancedToggle) { height:28px; padding:0 4px !important; gap:6px; background:transparent !important; border-color:transparent !important; color:var(--qts-ui-muted,#aaa); font-size:12px; font-weight:800; letter-spacing:.02em; }
+      #toolsMenu :is(.qts-tools-group-head, #toolsAdvancedToggle):hover { color:var(--qts-ui-text,#fff); filter:none; }
+      #toolsMenu :is(.qts-tools-group-head, #toolsAdvancedToggle) span { flex:1; text-align:left; }
+      #toolsMenu :is(.qts-tools-group-head, #toolsAdvancedToggle) small { min-width:18px; padding:1px 6px; border-radius:99px; background:var(--qts-ui-surface-2,#162033); text-align:center; font-size:12px; letter-spacing:0; }
+      #toolsMenu #toolsAdvancedToggle { margin-top:4px; border-top:1px solid var(--qts-ui-border,#2a3850) !important; border-radius:0 !important; color:var(--qts-ui-text,#fff); }
+      #toolsMenu #toolsAdvancedToggle[hidden] { display:none; }
+      #toolsMenu #toolsAdvancedToggle > svg { width:14px !important; height:14px !important; flex:0 0 14px !important; padding:0 !important; background:none !important; color:inherit !important; transform:rotate(-90deg); transition:transform 140ms ease; }
+      #toolsMenu #toolsAdvancedToggle[aria-expanded="true"] > svg { transform:none; }
+      #toolsAdvanced { display:none; gap:5px; }
+      #toolsAdvanced.isOpen, #toolsMenu.isSearching #toolsAdvanced { display:grid; }
+      #toolsMenu.isSearching #toolsAdvancedToggle { display:none; }
       #toolsMenu .qts-tools-group-head > svg { width:14px !important; height:14px !important; flex:0 0 14px !important; padding:0 !important; background:none !important; color:inherit !important; transition:transform 140ms ease; }
       .qts-tools-group.isCollapsed .qts-tools-group-head > svg { transform:rotate(-90deg); }
       .qts-tools-group.isCollapsed .qts-tools-group-body { display:none; }
       #toolsMenu.isSearching .qts-tools-group-body { display:grid; }
       #toolsMenu.isSearching .qts-tools-group-head > svg { transform:none; }
       .isSearchHidden { display:none !important; }
-      @media (prefers-reduced-motion: reduce) { #toolsMenu .qts-tools-group-head > svg { transition:none; } }
+      @media (prefers-reduced-motion: reduce) { #toolsMenu :is(.qts-tools-group-head, #toolsAdvancedToggle) > svg { transition:none; } }
+      /* Visible keyboard focus for every bar control, menu row and popup (WCAG 2.4.7/2.4.11). The
+         bar used to rely on the browser default, which "outline:none"-style resets above removed. */
+      :is(#bar, #toolsMenu, #markerTypeMenu, #shapeTypeMenu, #recordTypeMenu, #notificationBellPanel, #verticalUrlPanel) :is(button, input, [tabindex]):focus-visible,
+      #restoreButton:focus-visible {
+        outline: 3px solid var(--qts-ui-focus, #4c9be8) !important; outline-offset: 2px !important;
+        box-shadow: 0 0 0 5px rgba(0,0,0,.55) !important;
+      }
+      :host([data-theme="light"]) :is(#bar, #toolsMenu, #markerTypeMenu, #shapeTypeMenu, #recordTypeMenu, #notificationBellPanel) :is(button, input):focus-visible { outline-color: #3b1fa3 !important; box-shadow: 0 0 0 5px #fff !important; }
       :host([data-toolbar-position="bottom"]) #toolsMenu {
         top:auto; bottom:30px; transform:translateY(6px);
       }
@@ -1157,56 +1197,88 @@ function buildShadowHost() {
       #toolsMenu::-webkit-scrollbar { width: 8px; }
       #toolsMenu::-webkit-scrollbar-track { background: transparent; }
       #toolsMenu::-webkit-scrollbar-button { display: none; }
-      #toolsMenu::-webkit-scrollbar-thumb { background: color-mix(in srgb,var(--qts-ui-primary,#2563eb) 38%,transparent); border:2px solid transparent; border-radius:99px; background-clip:padding-box; }
-      #toolsMenu::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb,var(--qts-ui-primary,#2563eb) 70%,transparent); }
+      #toolsMenu::-webkit-scrollbar-thumb { background: color-mix(in srgb,var(--qts-ui-primary,#1f6dab) 38%,transparent); border:2px solid transparent; border-radius:99px; background-clip:padding-box; }
+      #toolsMenu::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb,var(--qts-ui-primary,#1f6dab) 70%,transparent); }
       #toolsMenu button {
         box-sizing:border-box !important; width:100% !important; min-width:100% !important; max-width:100% !important;
         height:30px; justify-content:flex-start !important; gap:9px; padding:0 9px;
-        background: #171717; border-color: #2c2c2c; font-size: 12px;
+        background: #162033; border-color: #2a3850; font-size: 12px;
       }
       #toolsMenu button > svg {
         width:19px; height:19px; flex:0 0 19px; padding:2px; border-radius:5px;
-        color:var(--qts-ui-primary,#2563eb); background:color-mix(in srgb,var(--qts-ui-primary,#2563eb) 14%,transparent);
+        color:var(--qts-ui-primary,#1f6dab); background:color-mix(in srgb,var(--qts-ui-primary,#1f6dab) 14%,transparent);
       }
-      #toolsMenu button:hover { background: #232323; border-color: var(--qts-ui-primary, #ffd700); }
-      #toolsMenu button.isActive { background: var(--qts-ui-primary, #ffd700) !important; color: var(--qts-ui-primary-contrast, #111) !important; }
+      #toolsMenu button:hover { background: #1c2a42; border-color: var(--qts-ui-primary, #4c9be8); }
+      #toolsMenu button.isActive { background: var(--qts-ui-primary, #4c9be8) !important; color: var(--qts-ui-primary-contrast, #0d182b) !important; }
       .qts-badge { margin-left: auto; padding: 1px 6px; border-radius: 999px; background: var(--qts-ui-primary, #b20808); color: var(--qts-ui-primary-contrast, #fff); font-size: 9px; }
       #toolsMenu button.isPlanLocked { opacity: .5; }
-      #toolsMenu button.isPlanLocked:hover { background: #171717; border-color: #2c2c2c; }
+      #toolsMenu button.isPlanLocked:hover { background: #162033; border-color: #2a3850; }
       .qts-lock-badge { margin-left: auto; display: inline-flex; }
       .qts-lock-badge svg { width: 13px !important; height: 13px !important; padding: 0 !important; background: none !important; color: inherit !important; }
       #settingsButton { position: relative; }
-      .qts-tutorial-dot { position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: #42d5c2; box-shadow: 0 0 0 2px #171717; }
+      .qts-tutorial-dot { position: absolute; top: 3px; right: 3px; width: 8px; height: 8px; border-radius: 50%; background: #42d5c2; box-shadow: 0 0 0 2px #162033; }
       #macroRecordingBar { position: relative; display: flex; align-items: center; gap: 3px; padding: 3px; border-radius: 9px; background: #8f0909; border: 1px solid #fff; animation: qts-rec-pulse 1.3s ease-in-out infinite; }
       #macroRecordingBar.isPaused { background: #7a5b00; animation: none; }
       #stepsRecordingBar { position: relative; display: flex; align-items: center; gap: 3px; padding: 3px; border-radius: 9px; background: #8f0909; border: 1px solid #fff; animation: qts-rec-pulse 1.3s ease-in-out infinite; }
       #stepsRecordingBar.isPaused { background: #7a5b00; animation: none; }
-      #testSessionBar { display: flex; align-items: center; gap: 3px; padding: 3px; border-radius: 9px; background: var(--qts-ui-primary, #2563eb); border: 1px solid #fff; }
+      #testSessionBar { display: flex; align-items: center; gap: 3px; padding: 3px; border-radius: 9px; background: var(--qts-ui-primary, #1f6dab); border: 1px solid #fff; }
       #testSessionBar button { color: var(--qts-ui-primary-contrast, #fff); }
       #testSessionElapsed { font-variant-numeric: tabular-nums; }
-      #macroRecHistoryPanel { position: absolute; top: 30px; right: 0; width: 260px; max-height: 260px; overflow: auto; padding: 6px; display: grid; gap: 4px; border-radius: 10px; background: #0c0c0c; border: 1px solid rgba(255,255,255,.18); box-shadow: 0 16px 40px rgba(0,0,0,.45); z-index: 10; }
-      .qts-macro-hist-row { display: flex; align-items: center; gap: 6px; padding: 5px 7px; border-radius: 6px; background: #171717; font-size: 11px; color: #fff; }
+      #macroRecHistoryPanel { position: absolute; top: 30px; right: 0; width: 260px; max-height: 260px; overflow: auto; padding: 6px; display: grid; gap: 4px; border-radius: 10px; background: #0a1428; border: 1px solid rgba(255,255,255,.18); box-shadow: 0 16px 40px rgba(0,0,0,.45); z-index: 10; }
+      .qts-macro-hist-row { display: flex; align-items: center; gap: 6px; padding: 5px 7px; border-radius: 6px; background: #162033; font-size: 13px; color: #fff; }
       .qts-macro-hist-row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .qts-macro-hist-row button { all: unset; cursor: pointer; color: #ff7078; font-weight: 800; padding: 0 4px; }
       .qts-macro-hist-result { margin-left: 14px; background: transparent; color: #9fd8a8; font-style: italic; }
-      .qts-mini-empty { padding: 8px; color: #999; font-size: 11px; text-align: center; }
+      .qts-mini-empty { padding: 8px; color: #999; font-size: 13px; text-align: center; }
       #notificationBellWrapper { position: relative; }
+      #notificationBellWrapper.isEmpty { display: none; }
+      .qts-toast-stack { position: fixed; bottom: var(--qts-toast-bottom, 16px); right: 16px; z-index: 2147483647; display: flex; flex-direction: column; gap: 8px; width: min(360px, calc(100vw - 32px)); pointer-events: none; }
+      .qts-toast-stack[data-side="left"] { right: auto; left: 16px; }
+      .qts-toast { --qts-toast-accent: #4c9be8; pointer-events: auto; display: grid; grid-template-columns: 18px 1fr auto auto; align-items: start; gap: 10px; padding: 10px 10px 10px 12px; border: 1px solid #2a3850; border-left: 3px solid var(--qts-toast-accent); border-radius: 8px; background: #162033; color: #e8eef8; box-shadow: 0 6px 18px rgba(4,10,22,.28); font: 500 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; opacity: 0; transform: translateY(8px); transition: opacity 160ms ease, transform 160ms ease; }
+      .qts-toast.isIn { opacity: 1; transform: none; }
+      .qts-toast.isOut { opacity: 0; transform: translateX(12px); }
+      /* Durante a colocação de marcador/forma o toast não pode engolir o clique no canto da página. */
+      :host([data-placing]) .qts-toast, :host([data-placing]) .qts-toast.isIn { pointer-events: none; opacity: .35; }
+      .qts-toast.is-success { --qts-toast-accent: #2fbf71; }
+      .qts-toast.is-warning { --qts-toast-accent: #f5a524; }
+      .qts-toast.is-error { --qts-toast-accent: #ff6b6b; }
+      .qts-toast-icon { display: inline-flex; width: 18px; height: 18px; margin-top: 1px; color: var(--qts-toast-accent); }
+      .qts-toast-icon svg { width: 18px; height: 18px; }
+      .qts-toast-text { margin: 0; overflow-wrap: anywhere; }
+      .qts-toast-action, .qts-toast-close { all: unset; box-sizing: border-box; cursor: pointer; border-radius: 6px; font: 600 13px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      .qts-toast-action { padding: 4px 6px; color: #7db8f0; text-decoration: underline; text-underline-offset: 2px; }
+      .qts-toast-close { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; color: #9fb0c8; }
+      .qts-toast-close svg { width: 12px; height: 12px; }
+      .qts-toast-close:hover, .qts-toast-action:hover { background: rgba(255,255,255,.08); }
+      .qts-toast :is(.qts-toast-action, .qts-toast-close):focus-visible { outline: 3px solid #4c9be8; outline-offset: 1px; }
+      :host([data-theme="light"]) .qts-toast { background: #fff; color: #0a1428; border-color: #d5dbe5; border-left-color: var(--qts-toast-accent); box-shadow: 0 6px 18px rgba(10,20,40,.12); }
+      :host([data-theme="light"]) .qts-toast { --qts-toast-accent: #1f6dab; }
+      :host([data-theme="light"]) .qts-toast.is-success { --qts-toast-accent: #1e8a4f; }
+      :host([data-theme="light"]) .qts-toast.is-warning { --qts-toast-accent: #b26a00; }
+      :host([data-theme="light"]) .qts-toast.is-error { --qts-toast-accent: #c62828; }
+      :host([data-theme="light"]) .qts-toast-close { color: #4a5568; }
+      :host([data-theme="light"]) .qts-toast-action { color: #1f6dab; }
+      @media (prefers-color-scheme: light) {
+        :host([data-theme="system"]) .qts-toast { background: #fff; color: #0a1428; border-color: #d5dbe5; border-left-color: var(--qts-toast-accent); }
+      }
+      @media (max-width: 560px) { .qts-toast-stack, .qts-toast-stack[data-side="left"] { left: 8px; right: 8px; width: auto; } }
+      @media (prefers-reduced-motion: reduce) { .qts-toast { transition: none; transform: none; } }
       #notificationBellButton { position: relative; }
       .qts-bell-badge { position: absolute; top: -4px; right: -4px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 999px; background: var(--qts-ui-primary, #b20808); color: var(--qts-ui-primary-contrast, #fff); font-size: 9px; font-weight: 800; display: none; align-items: center; justify-content: center; line-height: 1; }
       .qts-bell-badge.isVisible { display: flex; }
-      #notificationBellPanel { position: absolute; top: 30px; right: 0; width: 300px; max-height: 320px; overflow: auto; padding: 6px; display: grid; gap: 4px; border-radius: 10px; background: #0c0c0c; border: 1px solid rgba(255,255,255,.18); box-shadow: 0 16px 40px rgba(0,0,0,.45); z-index: 10; color: #fff; }
+      #notificationBellPanel { position: absolute; top: 30px; right: 0; width: 300px; max-height: 320px; overflow: auto; padding: 6px; display: grid; gap: 4px; border-radius: 10px; background: #0a1428; border: 1px solid rgba(255,255,255,.18); box-shadow: 0 16px 40px rgba(0,0,0,.45); z-index: 10; color: #fff; }
       .qts-bell-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 6px; border-bottom: 1px solid #292929; margin-bottom: 2px; }
       .qts-bell-head b { font-size: 12px; }
-      .qts-bell-head button { all: unset; cursor: pointer; color: #ffb0b0; font-size: 11px; font-weight: 700; }
+      .qts-bell-head button { all: unset; cursor: pointer; color: #ffb0b0; font-size: 13px; font-weight: 700; }
       .qts-bell-head button:disabled { color: #555; cursor: default; }
-      .qts-bell-row { all: unset; display: block; box-sizing: border-box; width: 100%; padding: 7px; border-radius: 7px; background: #171717; cursor: pointer; font-size: 11px; }
-      .qts-bell-row:hover { background: #232323; }
+      .qts-bell-row { all: unset; display: block; box-sizing: border-box; width: 100%; padding: 7px; border-radius: 7px; background: #162033; cursor: pointer; font-size: 13px; }
+      .qts-bell-row:hover { background: #1c2a42; }
       .qts-bell-row span { display: -webkit-box; margin-top: 2px; overflow: hidden; overflow-wrap: anywhere; white-space: normal; color: #ddd; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-height: 1.35; max-height: 4.05em; }
       .qts-bell-row small { display: block; margin-top: 2px; color: #999; overflow-wrap: anywhere; }
       #shapeWrapper, #markerWrapper { position: relative; }
-      #shapeTypeMenu, #markerTypeMenu { position: absolute; top: 30px; left: 0; width: 180px; padding: 6px; display: grid; gap: 4px; border-radius: 10px; background: #0c0c0c; border: 1px solid rgba(255,255,255,.18); box-shadow: 0 16px 40px rgba(0,0,0,.45); z-index: 10; color: #fff; }
-      #shapeTypeMenu button, #markerTypeMenu button { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px; border-radius: 7px; background: #171717; border: 1px solid #2c2c2c; font-size: 12px; }
-      #shapeTypeMenu button:hover, #markerTypeMenu button:hover { background: #232323; border-color: var(--qts-ui-primary, #ffd700); }
+      #shapeTypeMenu, #markerTypeMenu { position: absolute; top: 30px; left: 0; width: 180px; padding: 6px; display: grid; gap: 4px; border-radius: 10px; background: #0a1428; border: 1px solid rgba(255,255,255,.18); box-shadow: 0 16px 40px rgba(0,0,0,.45); z-index: 10; color: #fff; }
+      #shapeTypeMenu button, #markerTypeMenu button { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px; border-radius: 7px; background: #162033; border: 1px solid #2a3850; font-size: 12px; }
+      #shapeTypeMenu button:hover, #markerTypeMenu button:hover { background: #1c2a42; border-color: var(--qts-ui-primary, #4c9be8); }
       #markerMoreButton { width: 18px !important; padding: 0 !important; }
       /* Opened from the "Desenhar forma" row inside the Tools dropdown (as opposed to the pinned
          shapeButton icon, which has its own #shapeWrapper-relative flyout above): used to just
@@ -1219,15 +1291,15 @@ function buildShadowHost() {
       #shapeTypeMenu.asToolsSubmenu { position: absolute; right: 100%; margin-right: 8px; width: 190px; }
       #shapeTypeMenu.asToolsSubmenu.opensRight { right: auto; left: 100%; margin-right: 0; margin-left: 8px; }
       #recordWrapper { position: relative; }
-      #recordTypeMenu { position: absolute; top: 30px; right: 0; width: 240px; padding: 6px; display: grid; gap: 4px; border-radius: 10px; background: #0c0c0c; border: 1px solid rgba(255,255,255,.18); box-shadow: 0 16px 40px rgba(0,0,0,.45); z-index: 10; color: #fff; }
-      #recordTypeMenuTitle { margin: 2px 4px 4px; font-size: 11px; font-weight: 800; color: #aaa; text-transform: uppercase; letter-spacing: .04em; }
-      #recordTypeMenu button { all: unset; box-sizing: border-box; cursor: pointer; display: grid; gap: 2px; width: 100%; padding: 8px; border-radius: 7px; background: #171717; border: 1px solid #2c2c2c; }
-      #recordTypeMenu button:hover { background: #232323; border-color: var(--qts-ui-primary, #ffd700); }
+      #recordTypeMenu { position: absolute; top: 30px; right: 0; width: 240px; padding: 6px; display: grid; gap: 4px; border-radius: 10px; background: #0a1428; border: 1px solid rgba(255,255,255,.18); box-shadow: 0 16px 40px rgba(0,0,0,.45); z-index: 10; color: #fff; }
+      #recordTypeMenuTitle { margin: 2px 4px 4px; font-size: 13px; font-weight: 700; color: #a9b6ca; }
+      #recordTypeMenu button { all: unset; box-sizing: border-box; cursor: pointer; display: grid; gap: 2px; width: 100%; padding: 8px; border-radius: 7px; background: #162033; border: 1px solid #2a3850; }
+      #recordTypeMenu button:hover { background: #1c2a42; border-color: var(--qts-ui-primary, #4c9be8); }
       #recordTypeMenu button strong { font-size: 12px; }
-      #recordTypeMenu button span { font-size: 10px; color: #999; line-height: 1.35; }
+      #recordTypeMenu button span { font-size: 12px; color: #999; line-height: 1.35; }
       #recordTypeMenu button.isComingSoon { cursor: not-allowed; opacity: .55; }
-      #recordTypeMenu button.isComingSoon:hover { background: #171717; border-color: #2c2c2c; }
-      .qts-coming-soon-badge { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: #3a3a3a; color: var(--qts-ui-primary, #ffd700); font-size: 9px; font-weight: 800; vertical-align: middle; }
+      #recordTypeMenu button.isComingSoon:hover { background: #162033; border-color: #2a3850; }
+      .qts-coming-soon-badge { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: #3a3a3a; color: var(--qts-ui-primary, #4c9be8); font-size: 9px; font-weight: 800; vertical-align: middle; }
       #pinnedMacrosMenu:empty { display: none; }
       #pinnedMacrosMenu { display: grid; gap: 3px; padding: 2px 0 6px 20px; }
       #pinnedMacrosMenu button { padding: 6px 10px; font-size: 12px; }
@@ -1244,7 +1316,7 @@ function buildShadowHost() {
         background: var(--qts-ui-surface-2); color: var(--qts-ui-text); border-color: var(--qts-ui-border);
       }
       #toolsMenu button:hover, #shapeTypeMenu button:hover, #recordTypeMenu button:hover,
-      .qts-bell-row:hover { filter: brightness(.94); border-color: var(--qts-ui-primary, #ffd700); }
+      .qts-bell-row:hover { filter: brightness(.94); border-color: var(--qts-ui-primary, #4c9be8); }
       #recordTypeMenuTitle, #recordTypeMenu button span, .qts-mini-empty,
       .qts-bell-row small { color: var(--qts-ui-muted); }
       .qts-bell-row span { color: var(--qts-ui-text); }
@@ -1258,7 +1330,7 @@ function buildShadowHost() {
       #toolsMenu button, #shapeTypeMenu button, #recordTypeMenu button, .qts-bell-row,
       .qts-macro-hist-row { background:var(--qts-ui-surface-2); border-color:var(--qts-ui-border); color:var(--qts-ui-text); }
       #toolsMenu button:hover, #shapeTypeMenu button:hover, #recordTypeMenu button:hover,
-      .qts-bell-row:hover { background:color-mix(in srgb,var(--qts-ui-surface-2) 72%,#7657ff); }
+      .qts-bell-row:hover { background:color-mix(in srgb,var(--qts-ui-surface-2) 72%,#1f6dab); }
       #recordTypeMenuTitle, #recordTypeMenu button span, .qts-bell-row small, .qts-mini-empty { color:var(--qts-ui-muted); }
       .qts-bell-row span { color:var(--qts-ui-text); }
       /* On a real phone width, #right's pinned quick-action buttons (flex:0 0 auto, never
@@ -1367,7 +1439,7 @@ function buildShadowHost() {
           <button id="testSessionFinishButton" class="iconOnly" type="button" title="${escapeHtml(t.testSessionFinish)}">${ICON("checkSquare")}</button>
         </div>
         <div id="notificationBellWrapper">
-          <button id="notificationBellButton" class="iconOnly" type="button" title="Notificações">${ICON("bell")}<span id="notificationBellBadge" class="qts-bell-badge">0</span></button>
+          <button id="notificationBellButton" class="iconOnly" type="button" title="${escapeHtml(t.notifications || "Notificações")}">${ICON("bell")}<span id="notificationBellBadge" class="qts-bell-badge">0</span></button>
           <div id="notificationBellPanel" class="isHidden"></div>
         </div>
         <div id="toolsWrapper">
@@ -1386,7 +1458,12 @@ function buildShadowHost() {
             <button type="button" id="disableAllToolsMenuItem" class="isHidden" role="menuitem">${ICON("fail")} ${escapeHtml(translateQaSurfaceText("Limpar ferramentas ativas"))}</button>
             <div id="toolsSearchWrap">${ICON("search")}<input id="toolsSearch" type="search" autocomplete="off" spellcheck="false" placeholder="${escapeHtml(t.toolsSearchPlaceholder)}" aria-label="${escapeHtml(t.toolsSearchPlaceholder)}" /></div>
             <p id="toolsSearchEmpty" class="qts-mini-empty" hidden>${escapeHtml(t.toolsSearchEmpty)}</p>
-            ${TOOLS_MENU_GROUPS.map((group) => `<section class="qts-tools-group" data-tools-group="${group.key}"><button type="button" class="qts-tools-group-head" aria-expanded="true"><span>${escapeHtml(t[group.labelKey])}</span><small data-tools-group-count></small>${ICON("chevronDown")}</button><div class="qts-tools-group-body" role="group" aria-label="${escapeHtml(t[group.labelKey])}"></div></section>`).join("")}
+            ${(() => {
+              const groupHtml = (group) => `<section class="qts-tools-group" data-tools-group="${group.key}"><button type="button" class="qts-tools-group-head" aria-expanded="true"><span>${escapeHtml(t[group.labelKey])}</span><small data-tools-group-count></small>${ICON("chevronDown")}</button><div class="qts-tools-group-body" role="group" aria-label="${escapeHtml(t[group.labelKey])}"></div></section>`;
+              const basic = TOOLS_MENU_GROUPS.filter((group) => !group.advanced).map(groupHtml).join("");
+              const advanced = TOOLS_MENU_GROUPS.filter((group) => group.advanced).map(groupHtml).join("");
+              return `${basic}<button type="button" id="toolsAdvancedToggle" aria-expanded="false" aria-controls="toolsAdvanced"><span>${escapeHtml(t.toolsAdvanced || "Avançado")}</span><small data-tools-advanced-count></small>${ICON("chevronDown")}</button><div id="toolsAdvanced">${advanced}</div>`;
+            })()}
             <button type="button" id="clearSiteDataMenuItem" role="menuitem">${ICON("eraser")} ${escapeHtml(translateQaSurfaceText(TOOLS_MENU_LABELS.clearSiteData))}</button>
             <button type="button" id="multiTesterMenuItem" role="menuitem">${ICON("people")} ${escapeHtml(translateQaSurfaceText(TOOLS_MENU_LABELS.multiTester))}</button>
             <button type="button" id="statusMenuItem" role="menuitem">${ICON("checkSquare")} ${escapeHtml(translateQaSurfaceText(TOOLS_MENU_LABELS.testStatus))}</button>
@@ -1584,6 +1661,23 @@ function buildShadowHost() {
     setToolsGroupCollapsed(group, !group.classList.contains("isCollapsed"));
     persistToolsMenuCollapse();
   }));
+  shadow.getElementById("toolsAdvancedToggle").addEventListener("click", (event) => {
+    event.stopPropagation();
+    setToolsAdvancedOpen(!shadow.getElementById("toolsAdvanced").classList.contains("isOpen"), { persist: true });
+  });
+  // Menu keyboard pattern: arrows/Home/End move between visible rows, Esc is handled by
+  // handleToolbarEscape below (closes and returns focus to the button that opened the menu).
+  shadow.getElementById("toolsMenu").addEventListener("keydown", (event) => {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    if (["Home", "End"].includes(event.key) && shadow.activeElement?.id === "toolsSearch") return; // keep caret keys in the field
+    const rows = [...shadow.querySelectorAll("#toolsMenu button, #toolsSearch")].filter((node) => node.offsetParent !== null && !node.disabled);
+    if (!rows.length) return;
+    event.preventDefault();
+    const current = rows.indexOf(shadow.activeElement);
+    const next = event.key === "Home" ? 0 : event.key === "End" ? rows.length - 1
+      : (current + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length;
+    rows[next].focus();
+  });
   const toolsSearch = shadow.getElementById("toolsSearch");
   toolsSearch.addEventListener("click", (event) => event.stopPropagation());
   toolsSearch.addEventListener("input", () => { refreshToolsMenuGroups(); shadow.getElementById("toolsMenu").scrollTop = 0; });
@@ -1640,7 +1734,7 @@ function buildShadowHost() {
   shadow.getElementById("recordTypePartsItem").addEventListener("click", () => { toggleRecordTypeMenu(false); startEvidenceRecording("gif"); });
   shadow.addEventListener("click", () => {
     shadow.getElementById("toolsMenu").classList.remove("isOpen");
-    shadow.getElementById("notificationBellPanel")?.classList.add("isHidden");
+    if (!shadow.getElementById("notificationBellPanel")?.classList.contains("isHidden")) toggleNotificationBellPanel(false);
     shadow.getElementById("verticalUrlPanel")?.classList.add("isHidden");
     shadow.getElementById("urlToggleButton")?.setAttribute("aria-expanded", "false");
     toggleRecordTypeMenu(false);
@@ -1690,12 +1784,87 @@ function buildShadowHost() {
   shadow.getElementById("fakerFillMenuItem").addEventListener("click", () => { openFakerFill(); closeToolsMenu(); });
   shadow.getElementById("keyViewMenuItem").addEventListener("click", () => { openKeyView(); closeToolsMenu(); });
 
+  // aria-expanded follows the real open state whichever of the many open/close paths ran. The
+  // observer writes only to the trigger, never to the observed popover, so it cannot loop.
+  for (const [id, triggerOf, isOpen] of TOOLBAR_POPOVERS) {
+    const popover = shadow.getElementById(id);
+    const trigger = popover && shadow.getElementById(triggerOf(popover));
+    if (!trigger) continue;
+    trigger.setAttribute("aria-haspopup", id === "notificationBellPanel" ? "dialog" : "menu");
+    trigger.setAttribute("aria-controls", id);
+    const sync = () => trigger.setAttribute("aria-expanded", String(isOpen(popover)));
+    sync();
+    new MutationObserver(sync).observe(popover, { attributes: true, attributeFilter: ["class"] });
+  }
+  // Icon-only buttons announced only by title: give each one a real accessible name.
+  shadow.querySelectorAll("button[title]:not([aria-label])").forEach((button) => button.setAttribute("aria-label", button.title));
+
   return { host, shadow };
 }
 
 function closeToolsMenu() {
   state.shadowRoot?.getElementById("toolsMenu")?.classList.remove("isOpen");
 }
+
+// Popovers of the bar, innermost first: [popover id, trigger id, "is open" test]. The Shapes
+// flyout can live inside Tools, so it must close before Tools does (audit 2026-12-28: it stayed
+// open after Esc and covered the Tools rows).
+const TOOLBAR_POPOVERS = [
+  ["shapeTypeMenu", (menu) => (menu.classList.contains("asToolsSubmenu") ? "shapesMenuItem" : "shapeButton"), (menu) => !menu.classList.contains("isHidden")],
+  ["markerTypeMenu", () => "markerMoreButton", (menu) => !menu.classList.contains("isHidden")],
+  ["recordTypeMenu", () => "recordToggleButton", (menu) => !menu.classList.contains("isHidden")],
+  ["notificationBellPanel", () => "notificationBellButton", (menu) => !menu.classList.contains("isHidden")],
+  ["toolsMenu", () => "toolsButton", (menu) => menu.classList.contains("isOpen")],
+];
+
+function closeToolbarPopover(id) {
+  const root = state.shadowRoot;
+  if (id === "toolsMenu") closeToolsMenu();
+  else if (id === "notificationBellPanel") toggleNotificationBellPanel(false);
+  else root?.getElementById(id)?.classList.add("isHidden");
+}
+
+// One Esc handler for the whole bar (document capture, so it also works while focus is on the
+// page after a mouse click). Closes only the topmost open surface and returns focus to its trigger.
+function handleToolbarEscape(event) {
+  const root = state.shadowRoot;
+  if (event.key !== "Escape" || !root || tourSteps.length) return;
+  const statusModal = document.getElementById("qts-test-status-modal");
+  if (statusModal) {
+    if (statusModal.dataset.forced === "true") return;
+    event.stopPropagation();
+    closeTestStatusModal();
+    return;
+  }
+  const search = root.getElementById("toolsSearch");
+  if (root.activeElement === search && search.value) return; // first Esc clears the search field
+  for (const [id, triggerOf, isOpen] of TOOLBAR_POPOVERS) {
+    const popover = root.getElementById(id);
+    if (!popover || !isOpen(popover)) continue;
+    event.stopPropagation();
+    const trigger = root.getElementById(triggerOf(popover));
+    closeToolbarPopover(id);
+    trigger?.focus({ preventScroll: true });
+    return;
+  }
+  const backdrop = root.getElementById("drawerBackdrop");
+  if (backdrop && (backdrop.classList.contains("isModal") || (backdrop.contains(root.activeElement) && !editableTypingTarget(root.activeElement)))) {
+    event.stopPropagation();
+    closeDrawer();
+  }
+}
+
+// A click on the page (outside the bar's shadow host) closes the bar's popovers, like any menu.
+function handleToolbarOutsidePointer(event) {
+  const host = document.getElementById(HOST_ID);
+  if (!host || !state.shadowRoot || event.composedPath().includes(host)) return;
+  for (const [id, , isOpen] of TOOLBAR_POPOVERS) {
+    const popover = state.shadowRoot.getElementById(id);
+    if (popover && isOpen(popover) && !(id === "toolsMenu" && tourSteps.length)) closeToolbarPopover(id);
+  }
+}
+document.addEventListener("keydown", handleToolbarEscape, true);
+document.addEventListener("pointerdown", handleToolbarOutsidePointer, true);
 
 function setMinimized(value) {
   state.minimized = value;
@@ -1721,9 +1890,8 @@ function mountToolbar() {
   render();
   // A rule kept across reloads (Simulate HTTP "manter") is re-announced to the fresh toolbar.
   document.dispatchEvent(new CustomEvent("qts:force-http-query"));
-  void maybeShowFirstRunIntro();
+  void runFirstRunSequence();
   void maybeShowTutorialDot();
-  void maybeStartLiveTour();
   void maybeOpenDetachedTool();
 }
 
@@ -1816,6 +1984,9 @@ async function maybeShowTutorialDot() {
 // content-script context) - adding a tool there and to TOUR_TARGETS below is the only wiring a
 // future tool needs to join the live tour, same "one array" principle as the Tutorial/FAQ panels.
 const TOUR_TARGETS = {
+  // Quick first-run tour only (not tutorial modules, so the full tour never lists them).
+  quickTools: { selector: "#toolsButton" },
+  quickReport: { selector: "#reportBuilderMenuItem", menu: true },
   testStatus: { selector: "#statusMenuItem", menu: true },
   passFail: { selector: "#passButton" },
   notesShapes: { selector: "#notesMenuItem", menu: true },
@@ -1858,10 +2029,32 @@ let tourMenuPhase = false;
 let tourRenderVersion = 0;
 let tourSurfacePhase = false;
 let breakpointTourSubstep = 0;
+let tourQuick = false;
+
+// First-run onboarding (founder request 2026-12-28): 1) sign in, 2) profile + where the bar shows
+// (openUsageProfileModal), 3) this 4-balloon tour. The profile step used to open at the same time
+// as the 30-step tour and cover it; now the tour waits for that step to close.
+async function runFirstRunSequence() {
+  const openedProfileStep = await maybeShowFirstRunIntro();
+  if (openedProfileStep) { state.afterDrawerClose = () => void maybeStartLiveTour(); return; }
+  await maybeStartLiveTour();
+}
+
+function quickTourSteps() {
+  const t = state.t;
+  const byKey = Object.fromEntries((window.QTS_TUTORIAL_DATA || []).map((module) => [module.key, module]));
+  return [
+    byKey.passFail,
+    byKey.screenshot,
+    { key: "quickTools", title: t.quickTourToolsTitle, instructions: t.quickTourToolsText, short: t.quickTourToolsShort },
+    { key: "quickReport", title: t.quickTourReportTitle, instructions: t.quickTourReportText, short: t.quickTourReportShort },
+  ].filter(Boolean);
+}
 
 async function maybeStartLiveTour() {
   const url = new URL(window.location.href);
-  if (url.searchParams.get("qtsTutorial") !== "1") return;
+  const mode = url.searchParams.get("qtsTutorial");
+  if (mode !== "1" && mode !== "quick") return;
   const requestedStep = url.searchParams.get("qtsTutorialStep");
   url.searchParams.delete("qtsTutorial");
   url.searchParams.delete("qtsTutorialStep");
@@ -1870,16 +2063,17 @@ async function maybeStartLiveTour() {
     chrome.runtime.sendMessage({ type: "qts:open-options", tab: "account" });
     return;
   }
-  startTutorialTour(requestedStep);
+  startTutorialTour(requestedStep, { quick: mode === "quick" });
 }
 
-function startTutorialTour(startAtKey) {
+function startTutorialTour(startAtKey, { quick = false } = {}) {
   if (!state.shadowRoot) return;
   if (tourResizeHandler) window.removeEventListener("resize", tourResizeHandler);
   if (tourScrollHandler) window.removeEventListener("scroll", tourScrollHandler, true);
   if (tourKeyHandler) document.removeEventListener("keydown", tourKeyHandler, true);
   if (tourInteractionHandler) state.shadowRoot.removeEventListener("click", tourInteractionHandler, true);
-  tourSteps = (window.QTS_TUTORIAL_DATA || []).filter((module) => TOUR_TARGETS[module.key]);
+  tourQuick = quick;
+  tourSteps = quick ? quickTourSteps() : (window.QTS_TUTORIAL_DATA || []).filter((module) => TOUR_TARGETS[module.key]);
   if (!tourSteps.length) return;
   const requestedIndex = startAtKey ? tourSteps.findIndex((module) => module.key === startAtKey) : -1;
   tourStepIndex = requestedIndex >= 0 ? requestedIndex : 0;
@@ -1904,32 +2098,32 @@ function ensureTourHost() {
   host.innerHTML = `
     <style>
       #tourOverlay { all: initial; position: fixed; inset: 0; z-index: 2147483647; pointer-events: none; }
-      .qts-tour-spotlight { position: fixed; pointer-events: none; border-radius: 10px; box-shadow: 0 0 0 9999px rgba(0,0,0,.68), 0 0 0 3px var(--qts-ui-primary, #ffd700); transition: top .25s ease, left .25s ease, width .25s ease, height .25s ease; z-index: 2147483646; animation: qts-tour-pulse 1.4s ease-in-out infinite; }
-      @keyframes qts-tour-pulse { 0%, 100% { box-shadow: 0 0 0 9999px rgba(0,0,0,.68), 0 0 0 3px var(--qts-ui-primary, #ffd700); } 50% { box-shadow: 0 0 0 9999px rgba(0,0,0,.68), 0 0 0 6px var(--qts-ui-primary, #ffd700); } }
+      .qts-tour-spotlight { position: fixed; pointer-events: none; border-radius: 10px; box-shadow: 0 0 0 9999px rgba(0,0,0,.68), 0 0 0 3px var(--qts-ui-primary, #4c9be8); transition: top .25s ease, left .25s ease, width .25s ease, height .25s ease; z-index: 2147483646; animation: qts-tour-pulse 1.4s ease-in-out infinite; }
+      @keyframes qts-tour-pulse { 0%, 100% { box-shadow: 0 0 0 9999px rgba(0,0,0,.68), 0 0 0 3px var(--qts-ui-primary, #4c9be8); } 50% { box-shadow: 0 0 0 9999px rgba(0,0,0,.68), 0 0 0 6px var(--qts-ui-primary, #4c9be8); } }
       .qts-tour-balloon {
         position: fixed; z-index: 2147483647; width: min(320px, calc(100vw - 24px)); padding: 14px;
-        border-radius: 12px; background: #0b0b0b; border: 1px solid #333; box-shadow: 0 16px 34px rgba(0,0,0,.5);
+        border-radius: 12px; background: #0a1428; border: 1px solid #2a3850; box-shadow: 0 16px 34px rgba(0,0,0,.5);
         color: #fff; font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; pointer-events: auto;
       }
-      .qts-tour-balloon .qts-tour-step { color: var(--qts-ui-primary, #ffd700); font-size: 11px; font-weight: 800; letter-spacing: .02em; }
+      .qts-tour-balloon .qts-tour-step { color: var(--qts-ui-primary, #4c9be8); font-size: 13px; font-weight: 800; letter-spacing: .02em; }
       .qts-tour-balloon b { display: block; margin: 4px 0 6px; font-size: 14px; }
       .qts-tour-balloon p { margin: 0 0 12px; color: #ccc; }
       .qts-tour-actions { display: flex; gap: 8px; }
       .qts-tour-actions button { all: unset; box-sizing: border-box; flex: 1; text-align: center; height: 32px; line-height: 32px; border-radius: 8px; cursor: pointer; font-weight: 800; font-size: 12px; }
-      .qts-tour-skip { background: #232323; color: #ccc; flex: none !important; padding: 0 12px; }
-      .qts-tour-next { background: var(--qts-ui-primary, #ffd700); color: var(--qts-ui-primary-contrast, #111); }
+      .qts-tour-skip { background: #1c2a42; color: #ccc; flex: none !important; padding: 0 12px; }
+      .qts-tour-next { background: var(--qts-ui-primary, #4c9be8); color: var(--qts-ui-primary-contrast, #0d182b); }
       .qts-tour-card {
         position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 2147483647;
-        width: min(340px, calc(100vw - 24px)); padding: 18px; border-radius: 14px; background: #0b0b0b;
-        border: 1px solid #333; box-shadow: 0 20px 48px rgba(0,0,0,.55); color: #fff; text-align: center;
+        width: min(340px, calc(100vw - 24px)); padding: 18px; border-radius: 14px; background: #0a1428;
+        border: 1px solid #2a3850; box-shadow: 0 20px 48px rgba(0,0,0,.55); color: #fff; text-align: center;
         font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; pointer-events: auto;
       }
       .qts-tour-card .qts-tour-trophy { font-size: 30px; margin-bottom: 6px; }
       .qts-tour-card b { display: block; font-size: 15px; margin-bottom: 4px; }
       .qts-tour-card-tip { margin: 0; color: #ccc; font-size: 12px; line-height: 1.5; }
       .qts-tour-card .qts-tour-card-actions { display: flex; gap: 8px; margin-top: 14px; }
-      .qts-tour-card .qts-tour-card-actions button { all: unset; box-sizing: border-box; flex: 1; text-align: center; height: 32px; line-height: 32px; border-radius: 8px; cursor: pointer; font-weight: 800; font-size: 12px; background: #232323; color: #ccc; }
-      .qts-tour-card .qts-tour-card-actions button.qts-tour-primary { background: var(--qts-ui-primary, #ffd700); color: var(--qts-ui-primary-contrast, #111); }
+      .qts-tour-card .qts-tour-card-actions button { all: unset; box-sizing: border-box; flex: 1; text-align: center; height: 32px; line-height: 32px; border-radius: 8px; cursor: pointer; font-weight: 800; font-size: 12px; background: #1c2a42; color: #ccc; }
+      .qts-tour-card .qts-tour-card-actions button.qts-tour-primary { background: var(--qts-ui-primary, #4c9be8); color: var(--qts-ui-primary-contrast, #0d182b); }
       :host([data-theme="light"]) .qts-tour-balloon,
       :host([data-theme="light"]) .qts-tour-card { background:#fff; border-color:#b8c2d3; color:#171a24; box-shadow:0 18px 44px rgba(30,43,67,.24); }
       :host([data-theme="light"]) .qts-tour-balloon p,
@@ -2022,7 +2216,7 @@ async function renderTourStep() {
   const left = Math.min(Math.max(12, rect.left), window.innerWidth - balloonWidth - 12);
   balloon.style.top = `${top}px`;
   balloon.style.left = `${left}px`;
-  balloon.querySelector("[data-tour-skip]").addEventListener("click", (event) => { event.preventDefault(); event.stopPropagation(); endTour({ redirectToSettingsTour: true }); });
+  balloon.querySelector("[data-tour-skip]").addEventListener("click", (event) => { event.preventDefault(); event.stopPropagation(); endTour({ redirectToSettingsTour: !tourQuick }); });
   balloon.querySelector("[data-tour-done]").addEventListener("click", () => completeCurrentTourStep());
 }
 
@@ -2054,6 +2248,8 @@ function handleTourInteraction(event) {
     return;
   }
   if (!event.target.closest(config.selector)) return;
+  // Quick tour "Tools" step: the menu itself is the surface, so only lift the dimming.
+  if (module.key === "quickTools") { tourHost()?.querySelector(".qts-tour-spotlight")?.remove(); return; }
   // Restore the page immediately while the real action runs. If that action opens a panel,
   // replace the dimming with a small contextual explanation attached to the open surface.
   tourHost()?.querySelectorAll(".qts-tour-spotlight, .qts-tour-balloon").forEach((node) => node.remove());
@@ -2084,7 +2280,7 @@ function renderTourPanelContext(module) {
   balloon.style.bottom = "18px";
   balloon.innerHTML = `<span class="qts-tour-step">${escapeHtml(state.t.tourStepLabel ? state.t.tourStepLabel(tourStepIndex + 1, tourSteps.length) : `${tourStepIndex + 1}/${tourSteps.length}`)}</span><b>${escapeHtml(module.title)}</b><p>${escapeHtml(tourPanelInstruction())}</p><div class="qts-tour-actions"><button type="button" class="qts-tour-skip" data-tour-skip>${escapeHtml(state.t.tourSkip || "Pular tutorial")}</button><button type="button" class="qts-tour-next" data-tour-done>${escapeHtml(state.t.tourComplete || "Concluir passo")}</button></div>`;
   host.appendChild(balloon);
-  balloon.querySelector("[data-tour-skip]").addEventListener("click", (event) => { event.preventDefault(); event.stopPropagation(); endTour({ redirectToSettingsTour: true }); });
+  balloon.querySelector("[data-tour-skip]").addEventListener("click", (event) => { event.preventDefault(); event.stopPropagation(); endTour({ redirectToSettingsTour: !tourQuick }); });
   balloon.querySelector("[data-tour-done]").addEventListener("click", completeCurrentTourStep);
 }
 
@@ -2116,7 +2312,7 @@ function renderBreakpointTourContext(module, host) {
   const last = breakpointTourSubstep >= BREAKPOINT_TOUR_STEPS.length - 1;
   balloon.innerHTML = `<span class="qts-tour-step">Breakpoint ${breakpointTourSubstep + 1}/${BREAKPOINT_TOUR_STEPS.length}</span><b>${escapeHtml(step.title)}</b><p>${escapeHtml(step.text)}</p><div class="qts-tour-actions"><button type="button" class="qts-tour-skip" data-tour-skip>${escapeHtml(state.t.tourSkip || "Pular tutorial")}</button><button type="button" class="qts-tour-next" data-bp-next>${last ? escapeHtml(state.t.tourComplete || "Concluir passo") : escapeHtml(state.t.tourNext || "Próximo")}</button></div>`;
   host.appendChild(balloon);
-  balloon.querySelector("[data-tour-skip]").addEventListener("click", (event) => { event.preventDefault(); event.stopPropagation(); endTour({ redirectToSettingsTour: true }); });
+  balloon.querySelector("[data-tour-skip]").addEventListener("click", (event) => { event.preventDefault(); event.stopPropagation(); endTour({ redirectToSettingsTour: !tourQuick }); });
   balloon.querySelector("[data-bp-next]").addEventListener("click", () => {
     if (last) completeCurrentTourStep();
     else { breakpointTourSubstep += 1; renderTourPanelContext(module); }
@@ -2135,7 +2331,8 @@ function closeCurrentTourSurface() {
 async function completeCurrentTourStep() {
   const module = tourSteps[tourStepIndex];
   if (!module) return;
-  await window.QTS_STORAGE.saveTutorialCompletedStep(module.key);
+  // Quick-tour-only steps are not Tutorial modules: never count them in the Tutorial progress.
+  if ((window.QTS_TUTORIAL_DATA || []).some((entry) => entry.key === module.key)) await window.QTS_STORAGE.saveTutorialCompletedStep(module.key);
   // A completed tool must never cover the target for the next step. This also cleans up the
   // full-screen Responsive View and its listeners before showing the achievement card.
   closeCurrentTourSurface();
@@ -2171,9 +2368,26 @@ function showTourStepDoneCard(module) {
 function advanceTourStep() {
   closeCurrentTourSurface();
   tourStepIndex += 1;
+  if (tourStepIndex >= tourSteps.length && tourQuick) { showQuickTourFinalCard(); return; }
   if (tourStepIndex >= tourSteps.length) { endTour({ redirectToSettingsTour: true }); return; }
   tourMenuPhase = Boolean(TOUR_TARGETS[tourSteps[tourStepIndex]?.key]?.menu);
   renderTourStep();
+}
+
+function showQuickTourFinalCard() {
+  const host = tourHost();
+  if (!host) { endTour({}); return; }
+  host.querySelectorAll(".qts-tour-spotlight, .qts-tour-balloon, .qts-tour-card").forEach((node) => node.remove());
+  const t = state.t;
+  const card = document.createElement("div");
+  card.className = "qts-tour-card";
+  card.setAttribute("role", "dialog");
+  card.setAttribute("aria-labelledby", "qtsQuickTourDoneTitle");
+  card.innerHTML = `<div class="qts-tour-trophy">${ICON("trophy")}</div><b id="qtsQuickTourDoneTitle">${escapeHtml(t.quickTourDoneTitle)}</b><p class="qts-tour-card-tip">${escapeHtml(t.quickTourDoneText)}</p><div class="qts-tour-card-actions"><button type="button" class="qts-tour-primary" data-quick-tour-close>${escapeHtml(t.close || "Fechar")}</button></div>`;
+  host.appendChild(card);
+  const close = card.querySelector("[data-quick-tour-close]");
+  close.addEventListener("click", () => endTour({}));
+  close.focus({ preventScroll: true });
 }
 
 function endTour({ redirectToWorkspace = false, redirectToSettingsTour = false }) {
@@ -2181,13 +2395,16 @@ function endTour({ redirectToWorkspace = false, redirectToSettingsTour = false }
   tourHost()?.remove();
   tourSteps = [];
   tourStepIndex = -1;
+  const wasQuickTour = tourQuick;
+  tourQuick = false;
   tourRenderVersion += 1;
   state.shadowRoot?.getElementById("toolsMenu")?.classList.remove("isOpen");
   if (tourResizeHandler) { window.removeEventListener("resize", tourResizeHandler); tourResizeHandler = null; }
   if (tourScrollHandler) { window.removeEventListener("scroll", tourScrollHandler, true); tourScrollHandler = null; }
   if (tourKeyHandler) { document.removeEventListener("keydown", tourKeyHandler, true); tourKeyHandler = null; }
   if (tourInteractionHandler && state.shadowRoot) { state.shadowRoot.removeEventListener("click", tourInteractionHandler, true); tourInteractionHandler = null; }
-  void window.QTS_STORAGE.saveTutorialBannerDismissed();
+  // The quick first-run tour keeps the "Novo por aqui? Fazer o tour" invitation for the full tour.
+  if (!wasQuickTour) void window.QTS_STORAGE.saveTutorialBannerDismissed();
   if (redirectToWorkspace) chrome.runtime.sendMessage({ type: "qts:open-options", tab: "workspace" });
   // The settings tour starts in Workspace. Deep-link there as the stable fallback as well, so a
   // delayed access refresh never leaves the user on Tutorial without the promised next step.
@@ -2199,7 +2416,7 @@ function endTour({ redirectToWorkspace = false, redirectToSettingsTour = false }
 // a normal entry in the notification bell instead (dismiss = same hasSeenToolbarIntro flag as
 // before, just read/written from updateHttpErrorSurfaces/renderNotificationBellPanel below).
 async function maybeShowFirstRunIntro() {
-  if (!state.shadowRoot) return;
+  if (!state.shadowRoot) return false;
   const stored = await chrome.storage.local.get(STORAGE_KEYS.uiState);
   state.showFirstRunNotification = !stored[STORAGE_KEYS.uiState]?.hasSeenToolbarIntro;
   state.pendingReleaseNote = stored[STORAGE_KEYS.uiState]?.pendingReleaseNote || null;
@@ -2212,14 +2429,15 @@ async function maybeShowFirstRunIntro() {
   const canAutoOpen = state.authorized && window.top === window && !state.detachedToolKey;
   if (canAutoOpen && !stored[STORAGE_KEYS.uiState]?.usageProfilePromptSeen) {
     await chrome.storage.local.set({ [STORAGE_KEYS.uiState]: { ...(stored[STORAGE_KEYS.uiState] || {}), usageProfilePromptSeen: true } });
-    openUsageProfileModal();
-    return;
+    openUsageProfileModal({ firstRun: new URL(window.location.href).searchParams.get("qtsTutorial") === "quick" });
+    return true;
   }
   const note = state.pendingReleaseNote;
   if (note && state.authorized && window.top === window && !state.detachedToolKey && stored[STORAGE_KEYS.uiState]?.releaseNoteAutoOpened !== note.version) {
     await chrome.storage.local.set({ [STORAGE_KEYS.uiState]: { ...(stored[STORAGE_KEYS.uiState] || {}), releaseNoteAutoOpened: note.version } });
     openReleaseNotes();
   }
+  return false;
 }
 
 function releaseNotesCopy() {
@@ -2258,19 +2476,28 @@ async function applyUsageProfile(profileId) {
   showQaToast("Perfil aplicado. Para mudar, abra Configurações > Ferramentas e atalhos.");
 }
 
-function openUsageProfileModal() {
+function openUsageProfileModal({ firstRun = false } = {}) {
+  const t = state.t;
+  const scopeHtml = firstRun ? `<fieldset class="qts-usage-scope" style="display:grid;gap:6px;margin:0 0 12px;padding:10px 12px;border:1px solid var(--qts-panel-border,#2a3850);border-radius:10px"><legend style="padding:0 4px;font-weight:800">${escapeHtml(t.onboardingScopeLegend)}</legend>
+        <label style="display:flex;gap:10px;align-items:center;justify-content:flex-start;font-weight:600"><input type="radio" name="qtsUsageScope" value="saved" checked style="width:18px;height:18px;flex:none;margin:0" /> ${escapeHtml(t.onboardingScopeSaved)}</label>
+        <label style="display:flex;gap:10px;align-items:center;justify-content:flex-start;font-weight:600"><input type="radio" name="qtsUsageScope" value="all" style="width:18px;height:18px;flex:none;margin:0" /> ${escapeHtml(t.onboardingScopeAll)}</label></fieldset>` : "";
   openDrawer({
     title: "Como você usa o QA Toolbar?",
     variant: "modal",
     view: "usageProfile",
-    bodyHtml: `<p class="qts-tool-lead">${escapeHtml(translateQaSurfaceText("Escolha um perfil e o menu Tools mostra só o que importa. Você muda isso quando quiser."))}</p>
+    bodyHtml: `${firstRun ? `<p style="margin:0 0 8px;color:var(--qts-panel-muted);font-size:13px;font-weight:700">${escapeHtml(t.onboardingStep)}</p>` : ""}${scopeHtml}<p class="qts-tool-lead">${escapeHtml(translateQaSurfaceText("Escolha um perfil e o menu Tools mostra só o que importa. Você muda isso quando quiser."))}</p>
       <div class="qts-usage-profiles" style="display:grid;gap:8px">
-        ${USAGE_PROFILE_COPY.map((profile) => `<button type="button" class="action qts-usage-profile" data-profile="${profile.id}" style="display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;white-space:normal;padding:10px 12px"><b>${escapeHtml(translateQaSurfaceText(profile.title))}</b><small style="opacity:.8">${escapeHtml(translateQaSurfaceText(profile.text))}</small></button>`).join("")}
-        <button type="button" class="action qts-usage-profile" data-profile="custom" style="display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;white-space:normal;padding:10px 12px"><b>${escapeHtml(translateQaSurfaceText("Personalizar"))}</b><small style="opacity:.8">${escapeHtml(translateQaSurfaceText("Abre a lista de ferramentas para ativar, fixar e criar atalho de cada uma."))}</small></button>
+        ${USAGE_PROFILE_COPY.map((profile) => `<button type="button" class="action qts-usage-profile" data-profile="${profile.id}" style="display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;white-space:normal;height:auto;min-height:56px;padding:10px 12px;line-height:1.35"><b>${escapeHtml(translateQaSurfaceText(profile.title))}</b><small style="opacity:.85;font-size:13px;font-weight:400">${escapeHtml(translateQaSurfaceText(profile.text))}</small></button>`).join("")}
+        <button type="button" class="action qts-usage-profile" data-profile="custom" style="display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;white-space:normal;height:auto;min-height:56px;padding:10px 12px;line-height:1.35"><b>${escapeHtml(translateQaSurfaceText("Personalizar"))}</b><small style="opacity:.85;font-size:13px;font-weight:400">${escapeHtml(translateQaSurfaceText("Abre a lista de ferramentas para ativar, fixar e criar atalho de cada uma."))}</small></button>
       </div>
       <div class="qts-card-actions" style="margin-top:12px"><button type="button" class="action" data-profile="keep">${escapeHtml(translateQaSurfaceText("Manter como está"))}</button></div>`,
-    onReady: (body) => body.querySelectorAll("[data-profile]").forEach((button) => button.addEventListener("click", () => {
+    onReady: (body) => body.querySelectorAll("[data-profile]").forEach((button) => button.addEventListener("click", async () => {
       const choice = button.dataset.profile;
+      // "Em todos os sites" uses the existing site-scope option (manifest already grants <all_urls>).
+      if (body.querySelector('input[name="qtsUsageScope"][value="all"]')?.checked) {
+        const scope = await window.QTS_STORAGE.getSiteScope();
+        await window.QTS_STORAGE.saveSiteScope({ ...scope, mode: "all" });
+      }
       if (choice === "keep") { closeDrawer(); return; }
       if (choice === "custom") { chrome.runtime.sendMessage({ type: "qts:open-options", tab: "general", focus: "tools" }); closeDrawer(); return; }
       void applyUsageProfile(choice);
@@ -2423,8 +2650,22 @@ function installIntegrityMonitor() {
 // a local history entry (URL + timestamp) for evidence purposes.
 // ---------------------------------------------------------------------------
 
+// Gives focus back to the control that opened a modal, unless it is gone or now hidden (a row of a
+// closed Tools menu, the search field): focusing those would trap typing in an invisible field.
+function restoreFocus(element) {
+  if (!element?.isConnected) return;
+  // Opened from a Tools row: that menu is closed now, so its button is the visible origin.
+  if (element.closest?.("#toolsMenu")) element = state.shadowRoot?.getElementById("toolsButton");
+  if (!element?.getClientRects().length || getComputedStyle(element).visibility === "hidden") return;
+  element.focus({ preventScroll: true });
+}
+
 function closeTestStatusModal() {
-  document.getElementById("qts-test-status-modal")?.remove();
+  const modal = document.getElementById("qts-test-status-modal");
+  if (!modal) return;
+  modal.remove();
+  restoreFocus(state.statusModalReturnFocus);
+  state.statusModalReturnFocus = null;
 }
 
 // `forced` (used by the "lembrar de atribuir status" recording flow) hides the close button and
@@ -2433,13 +2674,16 @@ function closeTestStatusModal() {
 // time, so the result overlay actually gets captured in the video before the caller stops it.
 function openTestStatusModal({ forced = false, onDone = null } = {}) {
   closeTestStatusModal();
+  // Focus goes back to whatever opened the modal (bar button, Tools row) when it closes.
+  state.statusModalReturnFocus = state.shadowRoot?.activeElement || null;
   const statusOptions = getTestStatusOptions();
   const modal = document.createElement("div");
   modal.id = "qts-test-status-modal";
   modal.className = "qts-modal-backdrop";
+  modal.dataset.forced = String(forced);
   modal.innerHTML = `
-    <div class="qts-modal">
-      <header><h2>${escapeHtml(state.t.testStatus)}</h2>${forced ? "" : `<span class="qts-modal-head-actions"><button type="button" data-detach title="Abrir em nova aba">${ICON("resize")}</button><button type="button" data-close class="isDanger" title="Fechar">${ICON("fail")}</button></span>`}</header>
+    <div class="qts-modal" role="dialog" aria-modal="true" aria-labelledby="qts-test-status-title">
+      <header><h2 id="qts-test-status-title">${escapeHtml(state.t.testStatus)}</h2>${forced ? "" : `<span class="qts-modal-head-actions"><button type="button" data-detach title="Abrir em nova aba" aria-label="Abrir em nova aba">${ICON("resize")}</button><button type="button" data-close class="isDanger" title="Fechar" aria-label="Fechar">${ICON("fail")}</button></span>`}</header>
       ${forced ? `<p class="qts-modal-forced-hint">${escapeHtml(state.t.recordForceStatusHint)}</p>` : ""}
       <div class="qts-status-grid">
         ${statusOptions.map((option) => `
@@ -2452,6 +2696,7 @@ function openTestStatusModal({ forced = false, onDone = null } = {}) {
   `;
   document.body.appendChild(modal);
   requestAnimationFrame(() => modal.classList.add("isOpen"));
+  modal.querySelector("[data-status]")?.focus({ preventScroll: true });
   if (!forced) {
     modal.querySelector("[data-detach]").addEventListener("click", () => {
       openToolInNewTab("testStatus");
@@ -2776,13 +3021,13 @@ function printableReportHtml(values, context, labels) {
     .meta{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}
     .metric,section{border:1px solid #e2e8f0;border-radius:14px;padding:14px 16px;background:#fff}
     .metric{box-shadow:0 1px 2px rgba(15,23,42,.04)}
-    .metric span,section h2{display:block;margin:0 0 6px;color:#64748b;font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;font-weight:700}
+    .metric span,section h2{display:block;margin:0 0 6px;color:#64748b;font-size:12px;letter-spacing:.09em;text-transform:uppercase;font-weight:700}
     .metric b{font-size:15px}
     .metric.severity{border-left:4px solid ${severityAccent}}
     section{margin-top:12px;break-inside:avoid}
     section p{margin:0;white-space:pre-wrap}
     .url{word-break:break-all;color:#2563eb;font-size:12.5px}
-    footer{margin-top:22px;padding-top:12px;border-top:1px solid #e2e8f0;color:#94a3b8;font-size:10.5px;display:flex;justify-content:space-between}
+    footer{margin-top:22px;padding-top:12px;border-top:1px solid #e2e8f0;color:#94a3b8;font-size:12px;display:flex;justify-content:space-between}
     @media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
   </style></head><body>
   <header><small>${safe(labels.kind)}</small><h1>${safe(values.title || labels.fallbackTitle)}</h1><div>${safe(context.line)}</div></header>
@@ -3013,6 +3258,7 @@ function renderReportBuilder(container, context, prefill) {
 function cancelPlacementMode() {
   if (!state.placementMode) return;
   document.body.classList.remove("qts-placement-mode");
+  delete state.shadowRoot?.host?.dataset.placing;
   state.shadowRoot?.querySelectorAll("button.isActive").forEach((button) => button.classList.remove("isActive"));
   state.placementMode = null;
   document.removeEventListener("click", handlePlacementClick, true);
@@ -3051,7 +3297,7 @@ async function disableAllActiveTools() {
   closeDrawer();
   closeToolsMenu();
   syncModeShortcutStates();
-  showQaToast("Todas as ferramentas ativas foram desativadas.");
+  showQaToast("Ferramentas desativadas.", "success");
 }
 
 // Mirrors hasAnyActiveTool()'s own condition list (minus the transient placementMode, which isn't
@@ -3171,6 +3417,7 @@ function enablePlacementMode(mode, triggerButton, shapeType) {
   state.placementMode = mode;
   if (mode === "shape") pendingShapeType = shapeType || "rectangle";
   document.body.classList.add("qts-placement-mode");
+  if (state.shadowRoot?.host) state.shadowRoot.host.dataset.placing = mode;
   triggerButton.classList.add("isActive");
   document.addEventListener("keydown", handlePlacementEscape, true);
   if (mode === "shape") document.addEventListener("mousedown", handleShapeMouseDown, true);
@@ -3412,6 +3659,7 @@ function addFloatingTextNote() {
   document.body.appendChild(note);
   renderEditingNote(note, "", { ...DEFAULT_NOTE_STYLE });
   updateClearAllVisibility();
+  showQaToast(state.t.noteCreated);
 }
 
 function handleShapeMouseDown(event) {
@@ -3885,15 +4133,15 @@ function ensureDrawerHost() {
 
 function drawerStyles() {
   return `
-    .qts-drawer { --qts-panel:#0b0b0b; --qts-panel-2:#141414; --qts-panel-text:#fff; --qts-panel-muted:#aaa; --qts-panel-border:#333; --qts-panel-accent:var(--qts-ui-primary, #ffd700); }
-    :host([data-theme="light"]) .qts-drawer { --qts-panel:#fff; --qts-panel-2:#f2f4f8; --qts-panel-text:#171a24; --qts-panel-muted:#58647a; --qts-panel-border:#b8c2d3; --qts-panel-accent:var(--qts-ui-primary, #5b35e8); }
+    .qts-drawer { --qts-panel:#0a1428; --qts-panel-2:#162033; --qts-panel-text:#e8eef8; --qts-panel-muted:#a9b6ca; --qts-panel-border:#2a3850; --qts-panel-accent:var(--qts-ui-primary, #4c9be8); }
+    :host([data-theme="light"]) .qts-drawer { --qts-panel:#fff; --qts-panel-2:#f1f4f8; --qts-panel-text:#0a1428; --qts-panel-muted:#4a5568; --qts-panel-border:#d5dbe5; --qts-panel-accent:var(--qts-ui-primary, #1f6dab); }
     @media (prefers-color-scheme: light) { :host([data-theme="system"]) .qts-drawer { --qts-panel:#fff; --qts-panel-2:#f2f4f8; --qts-panel-text:#171a24; --qts-panel-border:#cbd3e2; } }
     .qts-drawer-backdrop {
       position: fixed; inset: 0; z-index: 2147483647; display: flex; justify-content: flex-end;
       background: rgba(0,0,0,.5); font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     }
     .qts-drawer {
-      container-type:inline-size; position:relative; width: min(480px, 92vw); height: 100%; background: var(--qts-panel,#0b0b0b); color: var(--qts-panel-text,#fff); border-left: 2px solid var(--qts-ui-primary, #b20808);
+      container-type:inline-size; position:relative; width: min(480px, 92vw); height: 100%; background: var(--qts-panel,#0a1428); color: var(--qts-panel-text,#fff); border-left: 2px solid var(--qts-ui-primary, #b20808);
       display: flex; flex-direction: column; box-shadow: -18px 0 40px rgba(0,0,0,.4); resize: both; overflow: hidden;
     }
     .qts-drawer-backdrop[data-position="left"] { justify-content:flex-start; }
@@ -3918,7 +4166,7 @@ function drawerStyles() {
     }
     .qts-drawer-backdrop.isDetached {
       width:100vw; height:100vh; height:100dvh; min-width:0; min-height:0; padding:0;
-      align-items:stretch; justify-content:stretch; overflow:hidden; background:var(--qts-panel,#0b0b0b);
+      align-items:stretch; justify-content:stretch; overflow:hidden; background:var(--qts-panel,#0a1428);
     }
     .qts-drawer-backdrop.isDetached .qts-drawer {
       box-sizing:border-box; flex:1 1 auto; width:100%; min-width:0; max-width:none;
@@ -3931,30 +4179,32 @@ function drawerStyles() {
     .qts-drawer-head { display:flex; align-items:center; gap:10px; padding:10px 12px; border-bottom:1px solid var(--qts-panel-border,#262626); background:var(--qts-panel,#fff); }
     .qts-drawer-title { min-width:0; flex:1 1 180px; display:grid; gap:2px; }
     .qts-drawer-head h2 { margin:0; font-size:15px; line-height:1.25; min-width:0; overflow-wrap:anywhere; }
-    .qts-drawer-kicker { color:var(--qts-panel-muted); font-size:10px; font-weight:650; }
+    .qts-drawer-kicker { color:var(--qts-panel-muted); font-size:12px; font-weight:650; }
     .qts-drawer-controls {
       position:static; z-index:8; min-width:0; display:flex; flex:0 0 auto;
       align-items:center; justify-content:flex-end; gap:6px; margin-left:auto;
     }
-    .qts-drawer-head button { width:34px; height:34px; border:0; border-radius:9px; background:var(--qts-ui-primary,#2563eb); color:var(--qts-ui-primary-contrast,#fff); font-size:18px; cursor:pointer; flex:none; }
+    /* Header controls are quiet (one accent per surface): neutral outline, red only for close. */
+    .qts-drawer-head button { width:34px; height:34px; border:1px solid var(--qts-panel-border); border-radius:6px; background:transparent; color:var(--qts-panel-text); font-size:16px; cursor:pointer; flex:none; }
+    .qts-drawer-head button:hover { background:var(--qts-panel-2); }
     .qts-drawer-head button { display:inline-flex; align-items:center; justify-content:center; padding:0; }
-    .qts-drawer-head #drawerClose { background:#c70e0e; color:#fff; }
+    .qts-drawer-head #drawerClose { background:#c70e0e; border-color:#c70e0e; color:#fff; }
     .qts-help-balloon {
       position:relative; display:inline-grid !important; place-items:center; width:18px !important; min-width:18px !important;
       height:18px !important; min-height:18px !important; margin-left:5px; padding:0 !important; border:1px solid var(--qts-panel-border) !important;
       border-radius:50% !important; background:transparent !important; color:var(--qts-panel-muted) !important;
-      font-size:11px !important; font-weight:900 !important; vertical-align:middle; cursor:pointer !important;
+      font-size:13px !important; font-weight:900 !important; vertical-align:middle; cursor:pointer !important;
     }
     .qts-help-popover {
       position:fixed; z-index:2147483647; width:max-content; max-width:240px;
       padding:7px 9px; border:1px solid var(--qts-panel-border); border-radius:8px; background:var(--qts-panel-2); color:var(--qts-panel-text);
-      box-shadow:0 8px 24px rgba(0,0,0,.35); font-size:11px; font-weight:600; line-height:1.4; text-align:left;
+      box-shadow:0 8px 24px rgba(0,0,0,.35); font-size:13px; font-weight:600; line-height:1.4; text-align:left;
       pointer-events:none; white-space:normal; overflow-wrap:anywhere;
     }
     .qts-catalog-image { width:44px; height:44px; flex:0 0 44px; margin:4px 8px 4px 2px; border-radius:9px; object-fit:cover; background:var(--qts-panel-2); }
     .qts-filter-chip-image { width:24px; height:24px; flex:0 0 24px; border-radius:6px; object-fit:cover; background:var(--qts-panel-2); }
     .qts-holofote-preview { display:grid; gap:6px; margin-bottom:4px; }
-    .qts-holofote-preview svg { border-radius:10px; border:1px solid var(--qts-panel-border,#333); }
+    .qts-holofote-preview svg { border-radius:10px; border:1px solid var(--qts-panel-border,#2a3850); }
     .qts-holofote-preview small { color:var(--qts-panel-muted,#999); text-align:center; }
     .qts-drawer-position { width:auto; display:flex; gap:3px; flex:none; }
     .qts-drawer-head .qts-drawer-position-btn {
@@ -3962,8 +4212,8 @@ function drawerStyles() {
       border-radius:6px; background:transparent; color:var(--qts-panel-muted);
     }
     .qts-drawer-head .qts-drawer-position-btn[aria-pressed="true"] {
-      color:var(--qts-ui-primary,#2563eb); border-color:var(--qts-ui-primary,#2563eb);
-      background:color-mix(in srgb, var(--qts-ui-primary,#2563eb) 14%, transparent);
+      color:var(--qts-ui-primary,#1f6dab); border-color:var(--qts-ui-primary,#1f6dab);
+      background:color-mix(in srgb, var(--qts-ui-primary,#1f6dab) 14%, transparent);
     }
     @container (max-width: 430px) {
       .qts-drawer-head { flex-wrap:wrap; align-items:center; }
@@ -3978,7 +4228,7 @@ function drawerStyles() {
     .qts-drawer-resize[data-edge="left"] { left:-4px; } .qts-drawer-resize[data-edge="right"] { right:-4px; }
     .qts-drawer-resize[data-edge="top"], .qts-drawer-resize[data-edge="bottom"] { left:0; right:0; height:8px; cursor:ns-resize; }
     .qts-drawer-resize[data-edge="top"] { top:-4px; } .qts-drawer-resize[data-edge="bottom"] { bottom:-4px; }
-    .qts-drawer-head #drawerBack { background: var(--qts-panel-surface-2,#171717); color: inherit; font-size: 15px; }
+    .qts-drawer-head #drawerBack { background: var(--qts-panel-surface-2,#162033); color: inherit; font-size: 15px; }
     .qts-drawer-body { flex:1; min-width:0; overflow:auto; padding:14px 16px; }
     .qts-drawer-footer-actions {
       position:sticky; bottom:-14px; z-index:7; display:grid; grid-template-columns:1fr; gap:8px;
@@ -3992,7 +4242,7 @@ function drawerStyles() {
     .qts-drawer-body > *, .qts-card > *, .qts-list-row > * { min-width:0; max-width:100%; }
     .qts-drawer-body :is(h1,h2,h3,h4,p,small,b,label,span) { overflow-wrap:anywhere; }
     .qts-drawer input, .qts-drawer select, .qts-drawer textarea {
-      box-sizing:border-box; width:100%; min-height:40px; padding:8px 10px; border:1px solid var(--qts-panel-border,#2c2c2c); border-radius:8px; background:var(--qts-panel-2,#141414); color:var(--qts-panel-text,#fff); font:inherit; line-height:1.35;
+      box-sizing:border-box; width:100%; min-height:40px; padding:8px 10px; border:1px solid var(--qts-panel-border,#2a3850); border-radius:8px; background:var(--qts-panel-2,#162033); color:var(--qts-panel-text,#fff); font:inherit; line-height:1.35;
     }
     .qts-drawer textarea { height:auto; }
     .qts-drawer button { line-height:1.25; }
@@ -4008,13 +4258,13 @@ function drawerStyles() {
       content:""; position:absolute; width:16px; height:16px; left:2px; top:2px; border-radius:50%;
       background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.35); transition:transform 140ms ease;
     }
-    .qts-drawer input[type="checkbox"]:checked { background:var(--qts-ui-primary,#2563eb); }
+    .qts-drawer input[type="checkbox"]:checked { background:var(--qts-ui-primary,#1f6dab); }
     .qts-drawer input[type="checkbox"]:checked::after { transform:translateX(16px); }
     /* Header on/off switch for tools that have a single global active state (Holofote, Régua,
        Key View, ...) - sits left of the title, top-aligned to the title's cap-height rather than
        vertically centered against the whole (taller) head row. */
     .qts-drawer-toggle { align-self:flex-start; margin-top:3px; }
-    .qts-drawer button.action { min-height: 40px; padding: 0 14px; border: 1px solid var(--qts-panel-border,#333); border-radius: 8px; background: var(--qts-panel-2,#1c1c1c); color: var(--qts-panel-text,#fff); cursor: pointer; font-weight: 800; }
+    .qts-drawer button.action { min-height: 40px; padding: 0 14px; border: 1px solid var(--qts-panel-border,#2a3850); border-radius: 8px; background: var(--qts-panel-2,#1c1c1c); color: var(--qts-panel-text,#fff); cursor: pointer; font-weight: 800; }
     .qts-drawer button.action.primary { background: var(--qts-ui-primary, #b20808); border-color: var(--qts-ui-primary, #b20808); color: var(--qts-ui-primary-contrast, #fff); }
     .qts-empty { padding: 24px; text-align: center; color: var(--qts-panel-muted); border: 1px dashed var(--qts-panel-border); border-radius: 10px; }
     .qts-net-item { padding: 8px 10px; margin-bottom: 6px; border: 1px solid var(--qts-panel-border); border-radius: 8px; background: var(--qts-panel-2); cursor: pointer; }
@@ -4027,14 +4277,14 @@ function drawerStyles() {
        why: this file's later "semantic theme bridge" rule always repaints .qts-net-item b). */
     .qts-status-chip { display: inline-flex; align-items: center; gap: 4px; font-weight: 800; white-space: nowrap; }
     /* "×N" fold/unfold control for a group of identical (method+status+URL) captures. */
-    .qts-group-toggle { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; height: 24px; padding: 0 9px; border: 1px solid var(--qts-panel-border); border-radius: 999px; background: var(--qts-panel); color: var(--qts-panel-text); font-size: 11px; font-weight: 800; cursor: pointer; }
-    .qts-group-toggle:hover { border-color: var(--qts-panel-accent, #ffd700); }
+    .qts-group-toggle { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; height: 24px; padding: 0 9px; border: 1px solid var(--qts-panel-border); border-radius: 999px; background: var(--qts-panel); color: var(--qts-panel-text); font-size: 13px; font-weight: 800; cursor: pointer; }
+    .qts-group-toggle:hover { border-color: var(--qts-panel-accent, #4c9be8); }
     .qts-net-group-detail { display: grid; gap: 5px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--qts-panel-border); }
     .qts-net-group-detail .qts-net-item { margin-bottom: 0; }
     /* Original technical message/exception text, kept as a secondary, collapsed-by-default detail
        under the plain-QA sentence - never dropped, just not the first thing read. */
     .qts-net-tech-detail { margin-top: 4px; }
-    .qts-net-tech-detail > summary { cursor: pointer; color: var(--qts-panel-muted); font-size: 10px; list-style: none; }
+    .qts-net-tech-detail > summary { cursor: pointer; color: var(--qts-panel-muted); font-size: 12px; list-style: none; }
     .qts-net-tech-detail > summary::-webkit-details-marker { display: none; }
     .qts-net-tech-detail small { display: block; margin-top: 3px; color: var(--qts-panel-text); word-break: break-word; }
     .qts-json-tree { font: 11px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
@@ -4044,88 +4294,88 @@ function drawerStyles() {
     .qts-json-meta { color: #888; font-style: italic; }
     .qts-json-node > .qts-json-body { display: block; }
     .qts-json-node:not([open]) > .qts-json-body { display: none; }
-    .qts-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--qts-panel-2); border: 1px solid var(--qts-panel-border); font-size: 10px; color: var(--qts-panel-text); }
+    .qts-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--qts-panel-2); border: 1px solid var(--qts-panel-border); font-size: 12px; color: var(--qts-panel-text); }
     .qts-chip b { color: var(--qts-panel-accent); font-weight: 800; }
 
     /* Toolbar shared by every data-listing drawer: search + smart filters + collapse-to-minimal. */
     .qts-toolbar-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
     .qts-toolbar-row input[type="search"] { flex: 1 1 160px; min-width: 0; }
-    .qts-icon-btn { width: 32px; height: 32px; padding: 0; border: 1px solid #333; border-radius: 8px; background: #1c1c1c; color: #fff; cursor: pointer; flex: 0 0 auto; }
-    .qts-icon-btn:hover { border-color: var(--qts-panel-accent, #ffd700); }
+    .qts-icon-btn { width: 32px; height: 32px; padding: 0; border: 1px solid #2a3850; border-radius: 8px; background: #1c1c1c; color: #fff; cursor: pointer; flex: 0 0 auto; }
+    .qts-icon-btn:hover { border-color: var(--qts-panel-accent, #4c9be8); }
     .qts-filter-bar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
     .qts-filter-bar.isCollapsed { display: none; }
     .qts-toggle-group { display: flex; flex-wrap: wrap; gap: 6px; }
-    .qts-toggle-group button { min-height:28px; padding:5px 12px; border:1px solid #292929; border-radius:999px; background:#171717; color:#ccc; font-size:11px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+    .qts-toggle-group button { min-height:28px; padding:5px 12px; border:1px solid #292929; border-radius:6px; background:#162033; color:#ccc; font-size:13px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
     .qts-toggle-group button.isSelected { background: var(--qts-ui-primary, #b20808); color: var(--qts-ui-primary-contrast, #fff); border-color: var(--qts-ui-primary, #b20808); }
     .qts-combo { position: relative; border: 1px solid #262626; border-radius: 8px; background: #131313; }
-    .qts-combo summary { list-style: none; padding: 5px 10px; font-size: 11px; font-weight: 700; cursor: pointer; color: #ddd; }
+    .qts-combo summary { list-style: none; padding: 5px 10px; font-size: 13px; font-weight: 700; cursor: pointer; color: #ddd; }
     .qts-combo summary::-webkit-details-marker { display: none; }
-    .qts-combo summary .qts-combo-count { color: var(--qts-panel-accent, #ffd700); }
+    .qts-combo summary .qts-combo-count { color: var(--qts-panel-accent, #4c9be8); }
     .qts-combo[open] > .qts-combo-panel { display: flex; }
     .qts-combo-panel {
       display: none; flex-direction: column; gap: 6px; position: absolute; top: 34px; left: 0; z-index: 100;
-      width: max(220px, 100%); max-height: 260px; padding: 8px; border: 1px solid #333; border-radius: 8px;
+      width: max(220px, 100%); max-height: 260px; padding: 8px; border: 1px solid #2a3850; border-radius: 8px;
       background: #101010; box-shadow: 0 12px 30px rgba(0,0,0,.5); overflow: auto;
     }
     .qts-drawer-backdrop[data-position="bottom"] .qts-combo-panel,
     .qts-drawer-backdrop[data-position="bottom"] .qts-dropdown-panel {
       top:auto; bottom:calc(100% + 6px);
     }
-    .qts-combo-option { display: flex; align-items: center; gap: 8px; padding: 4px 2px; font-size: 11px; cursor: pointer; }
+    .qts-combo-option { display: flex; align-items: center; gap: 8px; padding: 4px 2px; font-size: 13px; cursor: pointer; }
     .qts-combo-option img { width:44px; height:44px; margin:4px 8px 4px 2px; border-radius:9px; object-fit:cover; flex:0 0 44px; }
     .qts-check-grid { display:grid; gap:8px; margin-top:8px; }
     .qts-check-grid label { display:flex; align-items:center; gap:9px; min-height:34px; }
-    .qts-combo-clear { align-self: flex-end; background: none; border: 0; color: #ff8a8a; font-size: 10px; cursor: pointer; padding: 2px 4px; }
-    .qts-combo-empty { padding: 10px 4px; text-align: center; color: var(--qts-panel-muted); font-size: 11px; }
+    .qts-combo-clear { align-self: flex-end; background: none; border: 0; color: #ff8a8a; font-size: 12px; cursor: pointer; padding: 2px 4px; }
+    .qts-combo-empty { padding: 10px 4px; text-align: center; color: var(--qts-panel-muted); font-size: 13px; }
 
     /* Friendly (default) vs raw JSON detail view. */
-    .qts-view-switch { display: inline-flex; margin-bottom: 10px; border: 1px solid #333; border-radius: 8px; overflow: hidden; }
-    .qts-view-switch button { height: 28px; padding: 0 12px; border: 0; background: #171717; color: #aaa; font-size: 11px; font-weight: 800; cursor: pointer; }
+    .qts-view-switch { display: inline-flex; margin-bottom: 10px; border: 1px solid #2a3850; border-radius: 8px; overflow: hidden; }
+    .qts-view-switch button { height: 28px; padding: 0 12px; border: 0; background: #162033; color: #aaa; font-size: 13px; font-weight: 800; cursor: pointer; }
     .qts-view-switch button.isSelected { background: var(--qts-ui-primary, #b20808); color: var(--qts-ui-primary-contrast, #fff); }
     .qts-friendly-field { display: grid; grid-template-columns: minmax(120px,180px) 1fr; gap: 10px; padding: 6px 8px; border-bottom: 1px solid #1c1c1c; }
-    .qts-friendly-field .qts-field-label { color: var(--qts-panel-accent, #ffd700); font-size: 10px; font-weight: 800; text-transform: uppercase; word-break: break-word; align-self: start; padding-top: 2px; }
+    .qts-friendly-field .qts-field-label { color: var(--qts-panel-accent, #4c9be8); font-size: 12px; font-weight: 800; word-break: break-word; align-self: start; padding-top: 2px; }
     .qts-friendly-field .qts-field-value { word-break: break-word; display: flex; align-items: center; gap: 6px; }
-    .qts-locate-btn { flex: none; width: 22px; height: 22px; padding: 0; border: 1px solid #333; border-radius: 6px; background: #171717; color: #aaa; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
-    .qts-locate-btn:hover { border-color: var(--qts-panel-accent, #ffd700); color: var(--qts-panel-accent, #ffd700); }
+    .qts-locate-btn { flex: none; width: 22px; height: 22px; padding: 0; border: 1px solid #2a3850; border-radius: 6px; background: #162033; color: #aaa; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+    .qts-locate-btn:hover { border-color: var(--qts-panel-accent, #4c9be8); color: var(--qts-panel-accent, #4c9be8); }
     .qts-friendly-section { margin: 4px 0; border: 1px solid #222; border-radius: 8px; overflow: hidden; }
-    .qts-friendly-section > summary { padding: 7px 10px; background: #161616; color: #fff; font-size: 11px; font-weight: 800; cursor: pointer; list-style: none; }
+    .qts-friendly-section > summary { padding: 7px 10px; background: #161616; color: #fff; font-size: 13px; font-weight: 800; cursor: pointer; list-style: none; }
     .qts-friendly-section > summary::-webkit-details-marker { display: none; }
     .qts-friendly-section > summary .qts-count { color: #888; font-weight: 600; }
     .qts-friendly-hidden { display: none !important; }
     .qts-tool-lead { margin:0 0 14px; padding:12px 14px; color:var(--qts-panel-muted); background:var(--qts-panel-2); border:1px solid var(--qts-panel-border); border-radius:10px; line-height:1.55; }
     .qts-tool-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 8px; margin: 10px 0; }
-    .qts-metric { padding: 11px; border: 1px solid #282828; border-radius: 10px; background: #141414; }
-    .qts-metric strong { display: block; color: var(--qts-panel-accent, #ffd700); font-size: 20px; }
+    .qts-metric { padding: 11px; border: 1px solid #282828; border-radius: 10px; background: #162033; }
+    .qts-metric strong { display: block; color: var(--qts-panel-accent, #4c9be8); font-size: 20px; }
     .qts-metric small { color: #aaa; }
     .qts-card { padding: 12px; margin-bottom: 8px; border: 1px solid #292929; border-radius: 10px; background: #121212; }
     .qts-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .qts-card-actions { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 9px; }
-    .qts-card-actions button.action { height: 28px; font-size: 11px; }
+    .qts-card-actions button.action { height: 28px; font-size: 13px; }
     .qts-tabs { display: inline-flex; gap: 4px; padding: 3px; margin-bottom: 12px; border: 1px solid #292929; border-radius: 9px; }
     .qts-tabs button { padding: 7px 12px; border: 0; border-radius: 7px; background: transparent; color: #aaa; cursor: pointer; font-weight: 800; }
     .qts-tabs button.isSelected { background: var(--qts-ui-primary, #b20808); color: var(--qts-ui-primary-contrast, #fff); }
     .qts-macro-layout { display: grid; grid-template-columns: 180px minmax(0,1fr); gap: 12px; }
     .qts-palette { display: grid; align-content: start; gap: 6px; }
-    .qts-palette button { padding: 9px; border: 1px dashed #444; border-radius: 8px; background: #171717; color: #fff; cursor: grab; text-align: left; }
+    .qts-palette button { padding: 9px; border: 1px dashed #444; border-radius: 8px; background: #162033; color: #fff; cursor: grab; text-align: left; }
     .qts-flow { min-height: 220px; padding: 9px; border: 1px dashed #444; border-radius: 10px; }
-    .qts-step { position: relative; display: grid; grid-template-columns: 28px 115px minmax(0,1fr) 32px; gap: 7px; align-items: center; padding: 8px; margin-bottom: 16px; border: 1px solid #333; border-radius: 9px; background: #171717; }
-    .qts-step:not(:last-child)::after { content: "↓"; position: absolute; left: 14px; bottom: -18px; color: var(--qts-panel-accent, #ffd700); }
+    .qts-step { position: relative; display: grid; grid-template-columns: 28px 115px minmax(0,1fr) 32px; gap: 7px; align-items: center; padding: 8px; margin-bottom: 16px; border: 1px solid #2a3850; border-radius: 9px; background: #162033; }
+    .qts-step:not(:last-child)::after { content: "↓"; position: absolute; left: 14px; bottom: -18px; color: var(--qts-panel-accent, #4c9be8); }
     .qts-step-index { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--qts-ui-primary, #b20808); color: var(--qts-ui-primary-contrast, #fff); font-weight: 900; }
-    .qts-code { min-height: 350px; padding: 14px; border: 1px solid #2c2c2c; border-radius: 10px; background: #080808; color: #9bffb0; font: 12px/1.55 ui-monospace, Consolas, monospace; white-space: pre; overflow: auto; }
+    .qts-code { min-height: 350px; padding: 14px; border: 1px solid #2a3850; border-radius: 10px; background: #080808; color: #9bffb0; font: 12px/1.55 ui-monospace, Consolas, monospace; white-space: pre; overflow: auto; }
     .qts-curl-preview { margin-bottom: 10px; }
-    .qts-curl-preview pre { margin: 0 0 6px; padding: 12px; border: 1px solid #2c2c2c; border-radius: 10px; background: #080808; color: #9bffb0; font: 11px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-all; overflow: auto; max-height: 260px; }
+    .qts-curl-preview pre { margin: 0 0 6px; padding: 12px; border: 1px solid #2a3850; border-radius: 10px; background: #080808; color: #9bffb0; font: 11px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-all; overflow: auto; max-height: 260px; }
     .qts-curl-hint { display: block; color: var(--qts-panel-muted); }
     .qts-curl-result { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--qts-panel-border); border-radius: 10px; background: var(--qts-panel-2); }
     .qts-curl-result pre { margin: 6px 0 0; white-space: pre-wrap; word-break: break-all; max-height: 220px; overflow: auto; font: 11px/1.5 ui-monospace, Consolas, monospace; }
     .qts-icon-btn.isActive { background: var(--qts-ui-primary, #b20808) !important; color: var(--qts-ui-primary-contrast, #fff) !important; }
-    .qts-status { min-height: 18px; margin-top: 8px; color: var(--qts-panel-accent, #ffd700); overflow-wrap: anywhere; }
+    .qts-status { min-height: 18px; margin-top: 8px; color: var(--qts-panel-accent, #4c9be8); overflow-wrap: anywhere; }
     .qts-faker-report { display:grid; gap:7px; margin-top:10px; max-height:45vh; overflow:auto; }
     .qts-faker-report-row { display:grid; grid-template-columns:minmax(120px,1fr) minmax(0,1.4fr); gap:10px; align-items:center; border-top:1px solid #2a2a2a; padding-top:7px; }
     .qts-faker-report-row span, .qts-faker-report-row code { min-width:0; overflow-wrap:anywhere; white-space:normal; }
     .qts-faker-report-row small { display:block; color:#999; margin-top:2px; }
     .qts-faker-report-row code { color:#74e7a5; }
     .qts-list { display: grid; gap: 6px; margin-top: 8px; max-height: min(60vh, 520px); overflow: auto; }
-    .qts-list-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 9px; border: 1px solid #292929; border-radius: 8px; background: #141414; font-size: 12px; }
+    .qts-list-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 9px; border: 1px solid #292929; border-radius: 8px; background: #162033; font-size: 12px; }
     .qts-list-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
     .qts-list-row > span:last-child { flex: none; }
     .qts-language-badge { z-index: 2147483000; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; box-shadow: 0 2px 8px rgba(0,0,0,.4); pointer-events: none; }
@@ -4151,8 +4401,8 @@ function drawerStyles() {
     .qts-drawer .qts-switch-row input[type="checkbox"] { width:38px !important; height:22px !important; min-height:22px !important; margin:0; }
     .qts-field-label { display: grid; gap: 7px; margin: 12px 0; color: #ddd; font-weight: 750; }
     .qts-position-grid { width: 132px; display: grid; grid-template-columns: repeat(3, 40px); gap: 6px; }
-    .qts-position-grid button { width: 40px; height: 36px; border: 1px solid #393939; border-radius: 8px; background: #171717; color: #aaa; cursor: pointer; font-size: 16px; }
-    .qts-position-grid button.isSelected { border-color: var(--qts-ui-primary, #ffd700); background: var(--qts-ui-primary, #b20808); color: var(--qts-ui-primary-contrast, #fff); box-shadow: 0 0 0 2px color-mix(in srgb, var(--qts-ui-primary, #ffd700) 18%, transparent); }
+    .qts-position-grid button { width: 40px; height: 36px; border: 1px solid #393939; border-radius: 8px; background: #162033; color: #aaa; cursor: pointer; font-size: 16px; }
+    .qts-position-grid button.isSelected { border-color: var(--qts-ui-primary, #4c9be8); background: var(--qts-ui-primary, #b20808); color: var(--qts-ui-primary-contrast, #fff); box-shadow: 0 0 0 2px color-mix(in srgb, var(--qts-ui-primary, #4c9be8) 18%, transparent); }
     .qts-key-view-size-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
     .qts-key-view-preview { min-height: 82px; display: flex; align-items: center; justify-content: center; gap: 6px; margin: 12px 0; border: 1px dashed #3b3b3b; border-radius: 12px; background: #080808; color: #aaa; }
     .qts-key-view-preview .qts-keycap { flex: 0 0 auto; overflow: visible; }
@@ -4164,7 +4414,7 @@ function drawerStyles() {
     .qts-key-view-preview[data-theme="light"] .qts-keycap-shadow { fill: #858585; }
     .qts-key-view-preview[data-theme="light"] .qts-keycap-face { fill: #fff; stroke: #d1d1d1; }
     .qts-key-view-preview[data-theme="light"] .qts-keycap-shine { stroke: rgba(255,255,255,.9); }
-    .qts-key-view-preview[data-theme="light"] .qts-keycap text { fill: #111; }
+    .qts-key-view-preview[data-theme="light"] .qts-keycap text { fill: #0d182b; }
     /* Cursor customization UI (Key View drawer). Pointer and click visualizer are separate sections.
        Every choice tile has a FIXED art box (the SVG fills it via width/height 100%, no absolute
        positioning) and an auto-height label, so nothing can spill over the tile border again. The
@@ -4172,15 +4422,15 @@ function drawerStyles() {
     ${CURSOR_FIGURE_CSS}
     .qts-cursor-hint { display: block; margin-top: 4px; color: var(--qts-panel-muted); font-weight: 500; }
     .qts-cursor-section { display: grid; gap: 10px; margin: 14px 0; padding: 12px; border: 1px solid var(--qts-panel-border); border-radius: 12px; background: color-mix(in srgb, var(--qts-panel-2) 60%, transparent); }
-    .qts-cursor-section > h4 { display: flex; align-items: center; gap: 7px; margin: 0; color: var(--qts-panel-text); font-size: 12px; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; }
+    .qts-cursor-section > h4 { display: flex; align-items: center; gap: 7px; margin: 0; color: var(--qts-panel-text); font-size: 12px; font-weight: 800; letter-spacing: 0; }
     .qts-cursor-section > h4 svg { width: 14px; height: 14px; }
-    .qts-cursor-subtitle { margin: 2px 0 0; color: var(--qts-panel-muted); font-size: 11px; font-weight: 700; }
+    .qts-cursor-subtitle { margin: 2px 0 0; color: var(--qts-panel-muted); font-size: 13px; font-weight: 700; }
     .qts-cursor-preview { display: flex; align-items: center; justify-content: center; gap: 28px; min-height: 104px; padding: 14px; border: 1px dashed var(--qts-panel-border); border-radius: 12px; background: #20232b; }
     .qts-cursor-preview[data-theme="light"] { background: #e9edf4; }
     .qts-cursor-preview-pointer { position: relative; width: 120px; height: 60px; }
     .qts-cursor-preview-pointer .qts-pointer-box { position: absolute; left: 18px; top: 8px; }
     .qts-cursor-preview-pointer .qts-cursor-label { position: absolute; }
-    .qts-cursor-preview-system { position: absolute; left: 18px; top: 8px; width: 13px; height: 20px; fill: #fff; stroke: #111; stroke-width: 1; }
+    .qts-cursor-preview-system { position: absolute; left: 18px; top: 8px; width: 13px; height: 20px; fill: #fff; stroke: #0d182b; stroke-width: 1; }
     .qts-cursor-preview-click { position: relative; display: grid; place-items: center; width: 92px; height: 92px; }
     .qts-cursor-preview-click .qts-mouse-box { width: 52px; height: 68px; }
     .qts-cursor-preview-click .qts-click-effect { left: 46px; top: 46px; }
@@ -4189,24 +4439,24 @@ function drawerStyles() {
     .qts-cursor-preview-click .qts-click-spotlight { animation: none; }
     .qts-choice-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 8px; }
     .qts-choice { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px; box-sizing: border-box; min-width: 0; height: auto; min-height: 0; margin: 0; padding: 8px 4px 7px; border: 1px solid var(--qts-panel-border); border-radius: 10px; background: var(--qts-panel-2); color: var(--qts-panel-muted); cursor: pointer; font: inherit; }
-    .qts-choice:hover { border-color: color-mix(in srgb, var(--qts-ui-primary, #5b35e8) 60%, var(--qts-panel-border)); color: var(--qts-panel-text); }
-    .qts-choice[aria-pressed="true"] { border-color: var(--qts-ui-primary, #5b35e8); color: var(--qts-panel-text); box-shadow: 0 0 0 2px color-mix(in srgb, var(--qts-ui-primary, #5b35e8) 22%, transparent); }
+    .qts-choice:hover { border-color: color-mix(in srgb, var(--qts-ui-primary, #1f6dab) 60%, var(--qts-panel-border)); color: var(--qts-panel-text); }
+    .qts-choice[aria-pressed="true"] { border-color: var(--qts-ui-primary, #1f6dab); color: var(--qts-panel-text); box-shadow: 0 0 0 2px color-mix(in srgb, var(--qts-ui-primary, #1f6dab) 22%, transparent); }
     .qts-choice-art { flex: none; display: grid; place-items: center; width: 40px; height: 48px; }
     .qts-choice-art > svg { display: block; width: 100%; height: 100%; }
     .qts-choice-art.isPointer { width: 30px; height: 36px; }
     .qts-choice-art.isPointer > svg { width: auto; max-width: 100%; height: 100%; }
-    .qts-choice-label { display: block; max-width: 100%; color: inherit; font-size: 10.5px; font-weight: 750; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+    .qts-choice-label { display: block; max-width: 100%; color: inherit; font-size: 12px; font-weight: 750; line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
     .qts-segmented { display: flex; flex-wrap: wrap; gap: 6px; }
-    .qts-segmented > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 1 1 0; min-width: 96px; height: auto; min-height: 34px; margin: 0; padding: 6px 10px; border: 1px solid var(--qts-panel-border); border-radius: 9px; background: var(--qts-panel-2); color: var(--qts-panel-muted); cursor: pointer; font: inherit; font-size: 11.5px; font-weight: 750; line-height: 1.2; }
+    .qts-segmented > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 1 1 0; min-width: 96px; height: auto; min-height: 34px; margin: 0; padding: 6px 10px; border: 1px solid var(--qts-panel-border); border-radius: 9px; background: var(--qts-panel-2); color: var(--qts-panel-muted); cursor: pointer; font: inherit; font-size: 13px; font-weight: 750; line-height: 1.2; }
     .qts-segmented > button svg { flex: none; width: 15px; height: 15px; }
     /* Long labels ("Desenho do mouse") wrap inside the button instead of overflowing both sides
        (centered flex content wider than its box spills left and right). */
     .qts-segmented > button span { min-width: 0; white-space: normal; overflow-wrap: anywhere; text-align: left; }
     #cursorClickMode { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     #cursorClickMode > button { min-width: 0; justify-content: flex-start; }
-    .qts-segmented > button[aria-pressed="true"] { border-color: var(--qts-ui-primary, #5b35e8); background: color-mix(in srgb, var(--qts-ui-primary, #5b35e8) 14%, var(--qts-panel-2)); color: var(--qts-panel-text); }
+    .qts-segmented > button[aria-pressed="true"] { border-color: var(--qts-ui-primary, #1f6dab); background: color-mix(in srgb, var(--qts-ui-primary, #1f6dab) 14%, var(--qts-panel-2)); color: var(--qts-panel-text); }
     .qts-click-colors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-    .qts-click-colors label { display: grid; gap: 5px; color: var(--qts-panel-muted); font-size: 11px; font-weight: 750; }
+    .qts-click-colors label { display: grid; gap: 5px; color: var(--qts-panel-muted); font-size: 13px; font-weight: 750; }
     .qts-click-colors input[type="color"] { width: 100%; height: 32px; padding: 2px; border: 1px solid var(--qts-panel-border); border-radius: 8px; background: var(--qts-panel-2); cursor: pointer; }
     .qts-cursor-mouse-options[hidden] { display: none; }
     /* Multi Testador drawer. */
@@ -4223,20 +4473,20 @@ function drawerStyles() {
     .qts-mt-status::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--qts-ui-warning, #f59e0b); }
     .qts-mt-status[data-state="joined"]::before { background: var(--qts-ui-success, #16a34a); }
     .qts-mt-status[data-state="denied"]::before, .qts-mt-status[data-state="error"]::before { background: var(--qts-ui-danger, #dc2626); }
-    .qts-mt-code { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border: 1px dashed var(--qts-ui-primary, #5b35e8); border-radius: 10px; }
-    .qts-mt-code > span { flex: 1 1 100%; color: var(--qts-panel-muted); font-size: 11px; font-weight: 800; text-transform: uppercase; }
+    .qts-mt-code { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border: 1px dashed var(--qts-ui-primary, #1f6dab); border-radius: 10px; }
+    .qts-mt-code > span { flex: 1 1 100%; color: var(--qts-panel-muted); font-size: 13px; font-weight: 700; }
     .qts-mt-code > strong { flex: 1 1 auto; color: var(--qts-panel-text); font: 900 24px/1.1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .2em; }
     .qts-mt-members { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
     .qts-mt-member { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--qts-panel-border); border-radius: 10px; background: var(--qts-panel-2); }
-    .qts-mt-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 2px var(--qts-panel-bg, #111); }
+    .qts-mt-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 2px var(--qts-panel-bg, #0d182b); }
     .qts-mt-name { flex: 1 1 120px; min-width: 0; color: var(--qts-panel-text); font-weight: 800; overflow-wrap: anywhere; }
     .qts-mt-role { color: var(--qts-panel-muted); font-weight: 700; }
-    .qts-mt-member .action { min-height: 30px; padding: 0 10px; font-size: 11px; }
+    .qts-mt-member .action { min-height: 30px; padding: 0 10px; font-size: 13px; }
     .qts-mt-chat { display: grid; align-content: start; gap: 6px; max-height: 220px; min-height: 80px; overflow-y: auto; padding: 8px; border: 1px solid var(--qts-panel-border); border-radius: 10px; background: var(--qts-panel-2); }
     .qts-mt-message { margin: 0; color: var(--qts-panel-text); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
     .qts-mt-card .action svg { width: 14px; height: 14px; vertical-align: -2px; }
     .qts-mt-toggle { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--qts-panel-border); border-radius: 10px; background: var(--qts-panel-2); cursor: pointer; }
-    .qts-mt-toggle input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--qts-ui-primary, #5b35e8); }
+    .qts-mt-toggle input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--qts-ui-primary, #1f6dab); }
     .qts-mt-toggle span { display: grid; gap: 3px; color: var(--qts-panel-text); font-size: 12px; }
     .qts-mt-toggle small, .qts-mt-name small { color: var(--qts-panel-muted); font-weight: 600; line-height: 1.4; }
     @media (max-width: 420px) { .qts-click-colors { grid-template-columns: 1fr; } }
@@ -4247,7 +4497,7 @@ function drawerStyles() {
        it unambiguous. */
     .qts-pp-color-row { display: flex; align-items: center; gap: 10px; }
     .qts-pp-color-row input[type="color"] { width: 46px; height: 34px; padding: 2px; border: 2px solid #444; border-radius: 8px; background: #000; cursor: pointer; }
-    .qts-pp-color-row input[type="color"]:hover { border-color: var(--qts-panel-accent, #ffd700); }
+    .qts-pp-color-row input[type="color"]:hover { border-color: var(--qts-panel-accent, #4c9be8); }
     .qts-pp-color-hex { font: 800 12px ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .04em; color: #ddd; }
     .qts-tool-state { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px; padding:12px; border:1px solid var(--qts-panel-border); border-radius:12px; background:var(--qts-panel-2); }
     .qts-tool-state-copy { display:grid; gap:3px; min-width:0; }
@@ -4702,6 +4952,7 @@ function openDrawer({ title, bodyHtml, onReady, onBack, view = "", variant = "",
   if (!view && title === stepsCopy().title) view = "stepsRecorder";
   cleanupBreakpointViewer();
   const drawerHost = ensureDrawerHost();
+  if (!drawerHost.childElementCount) state.drawerReturnFocus = state.shadowRoot?.activeElement || null;
   // Every open must reset (or set) this flag - handleNetworkCaptured()/updateHttpErrorSurfaces()
   // check it to decide whether to live-refresh the Inspectors/Error Monitor list. Leaving a stale
   // "inspectors" value here after switching to a different panel made Inspectors content silently
@@ -4721,9 +4972,9 @@ function openDrawer({ title, bodyHtml, onReady, onBack, view = "", variant = "",
   const sidebarControls = variant !== "modal" && !detachedWindow;
   drawerHost.innerHTML = `<style>${drawerStyles()}</style>
     <div class="qts-drawer-backdrop${variant === "modal" ? " isModal" : ""}${detachedWindow ? " isDetached" : ""}" id="drawerBackdrop" data-position="${drawerPosition}">
-      <div class="qts-drawer">
+      <div class="qts-drawer" role="dialog" aria-labelledby="drawerTitle"${variant === "modal" ? ' aria-modal="true"' : ""}>
         ${sidebarControls ? `<span class="qts-drawer-resize" data-edge="left"></span><span class="qts-drawer-resize" data-edge="right"></span><span class="qts-drawer-resize" data-edge="top"></span><span class="qts-drawer-resize" data-edge="bottom"></span>` : ""}
-        <div class="qts-drawer-head${onBack ? " hasBack" : ""}">${onBack ? `<button type="button" id="drawerBack" class="qts-icon-btn" title="Voltar">${ICON("arrowLeft")}</button>` : ""}${toggle ? `<input type="checkbox" id="drawerHeaderToggle" class="qts-drawer-toggle" title="${escapeHtml(toggle.label || "Ativar")}" aria-label="${escapeHtml(toggle.label || "Ativar")} ${escapeHtml(title)}" ${toggle.checked ? "checked" : ""} />` : ""}<div class="qts-drawer-title"><h2>${escapeHtml(title)}</h2><span class="qts-drawer-kicker">${variant === "modal" ? "Janela de trabalho" : detachedWindow ? "Ferramenta em janela separada" : "Ferramenta lateral"}</span></div>
+        <div class="qts-drawer-head${onBack ? " hasBack" : ""}">${onBack ? `<button type="button" id="drawerBack" class="qts-icon-btn" title="Voltar">${ICON("arrowLeft")}</button>` : ""}${toggle ? `<input type="checkbox" id="drawerHeaderToggle" class="qts-drawer-toggle" title="${escapeHtml(toggle.label || "Ativar")}" aria-label="${escapeHtml(toggle.label || "Ativar")} ${escapeHtml(title)}" ${toggle.checked ? "checked" : ""} />` : ""}<div class="qts-drawer-title"><h2 id="drawerTitle">${escapeHtml(title)}</h2></div>
           <div class="qts-drawer-controls">${sidebarControls ? `<div class="qts-drawer-position" id="drawerPosition" role="radiogroup" aria-label="Posição do sidebar">${["right", "left", "top", "bottom"].map((side) => `<button type="button" class="qts-drawer-position-btn" data-position="${side}" aria-pressed="${side === drawerPosition}" title="${escapeHtml({ right: "Direita", left: "Esquerda", top: "Cima", bottom: "Baixo" }[side])}">${drawerPositionIcon(side)}</button>`).join("")}</div>` : ""}
           ${sidebarControls ? `<button type="button" id="drawerPin" title="Fixar sidebar" aria-pressed="false">${ICON("pin")}</button>
           <button type="button" id="drawerMinimize" title="Recolher sidebar">${ICON("collapse")}</button>` : ""}
@@ -4814,9 +5065,14 @@ function openDrawer({ title, bodyHtml, onReady, onBack, view = "", variant = "",
     });
   });
   localizeQaSurface(drawerHost);
+  // Icon-only header controls (pin, collapse, position, close) get a name, not only a tooltip.
+  drawerHost.querySelectorAll("button[title]:not([aria-label])").forEach((button) => button.setAttribute("aria-label", button.title));
   const drawerBody = drawerHost.querySelector("#drawerBody");
   onReady?.(drawerBody);
   wireHelpBalloons(drawerHost);
+  // Modal windows take focus (keyboard users land inside, Esc closes via handleToolbarEscape).
+  // A button first: landing on a checkbox or field would make the bar treat keys as typing.
+  if (variant === "modal") (drawerBody.querySelector("button") || drawerHost.querySelector("#drawerClose"))?.focus({ preventScroll: true });
   const footerActions = drawerHost.querySelector("#drawerFooterActions");
   if (footerActions) {
     const directButtons = [...drawerBody.children].filter((element) => element.matches("button.action"));
@@ -4828,8 +5084,16 @@ function openDrawer({ title, bodyHtml, onReady, onBack, view = "", variant = "",
 
 function closeDrawer() {
   const drawerHost = state.shadowRoot?.getElementById("drawerHost");
+  const wasOpen = Boolean(drawerHost?.childElementCount);
   if (drawerHost) drawerHost.innerHTML = "";
   clearDrawerPageOffset();
+  if (!wasOpen) return;
+  restoreFocus(state.drawerReturnFocus);
+  state.drawerReturnFocus = null;
+  // One-shot continuation (first-run flow: the quick tour starts only after the profile step closes).
+  const next = state.afterDrawerClose;
+  state.afterDrawerClose = null;
+  next?.();
 }
 
 // Every object/array key renders as a native <details>, open by default so the tree looks exactly
@@ -4845,7 +5109,7 @@ function renderJsonTree(value, depth = 0) {
   if (typeof value === "object") {
     const keys = Object.keys(value);
     if (!keys.length) return "{}";
-    const entries = keys.map((key) => `${"&nbsp;".repeat((depth + 1) * 2)}<span style="color:var(--qts-panel-accent, #ffd700)">${escapeHtml(key)}</span>: ${renderJsonTree(value[key], depth + 1)}`).join(",<br>");
+    const entries = keys.map((key) => `${"&nbsp;".repeat((depth + 1) * 2)}<span style="color:var(--qts-panel-accent, #4c9be8)">${escapeHtml(key)}</span>: ${renderJsonTree(value[key], depth + 1)}`).join(",<br>");
     return `<details class="qts-json-node" open><summary>{ <span class="qts-json-meta">${keys.length} ${keys.length === 1 ? "chave" : "chaves"}</span> }</summary><div class="qts-json-body">${entries}<br>${"&nbsp;".repeat(depth * 2)}}</div></details>`;
   }
   if (typeof value === "string") return `<span style="color:#8ad1ff">${escapeHtml(JSON.stringify(value))}</span>`;
@@ -5051,6 +5315,7 @@ function toggleClickSpy() {
   if (state.clickSpyActive) { deactivateClickSpy(); return; }
   state.clickSpyActive = true;
   state.shadowRoot.getElementById("clickSpyMenuItem").classList.add("isActive");
+  showQaToast(state.t.clickSpyStarted);
   let hovered = null;
   const overHandler = (event) => {
     const target = event.target.closest(CLICK_SPY_SELECTOR);
@@ -5700,7 +5965,10 @@ function updateHttpErrorSurfaces() {
   if (menuBadge) { menuBadge.textContent = String(state.httpErrors.length); menuBadge.style.display = state.httpErrors.length ? "inline-flex" : "none"; }
   const bellBadge = root.getElementById("notificationBellBadge");
   if (bellBadge) { bellBadge.textContent = count > 99 ? "99+" : String(count); bellBadge.classList.toggle("isVisible", count > 0); }
-  if (!root.getElementById("notificationBellPanel")?.classList.contains("isHidden")) renderNotificationBellPanel();
+  const bellPanelOpen = !root.getElementById("notificationBellPanel")?.classList.contains("isHidden");
+  // Simpler bar (2026-12-28): the bell only takes a slot when it has something to show.
+  root.getElementById("notificationBellWrapper")?.classList.toggle("isEmpty", count === 0 && !bellPanelOpen);
+  if (bellPanelOpen) renderNotificationBellPanel();
   const errorMonitorDrawerHost = root.getElementById("drawerHost");
   if (errorMonitorDrawerHost?.dataset.view === "errorMonitor" && errorMonitorDrawerHost.dataset.drawerHasBack !== "true") {
     refreshLiveDrawerWhenIdle(renderErrorMonitorList);
@@ -5727,7 +5995,7 @@ function renderNotificationBellPanel() {
   const entries = state.httpErrors.slice(0, 20);
   const introRow = state.showFirstRunNotification ? `
     <button type="button" class="qts-bell-row" data-dismiss-intro>
-      <b style="color:var(--qts-ui-primary, #ffd700)">${escapeHtml(t.firstRunTitle)}</b>
+      <b style="color:var(--qts-ui-primary, #4c9be8)">${escapeHtml(t.firstRunTitle)}</b>
       <span>${escapeHtml(t.firstRunBody)}</span>
     </button>
   ` : "";
@@ -5760,6 +6028,7 @@ function toggleNotificationBellPanel(force) {
   const willShow = force !== undefined ? force : panel.classList.contains("isHidden");
   panel.classList.toggle("isHidden", !willShow);
   if (willShow) renderNotificationBellPanel();
+  else updateHttpErrorSurfaces();
 }
 
 const errorMonitorFilterState = { query: "", status: new Set(), source: new Set(), collapsed: false };
@@ -5990,14 +6259,14 @@ function renderTestAccountsList() {
         <div class="qts-net-item" data-account-id="${escapeHtml(account.id)}" style="cursor:default">
           <div style="display:flex;align-items:center;gap:6px">
             ${accountTypeImage ? `<img class="qts-catalog-image" src="${escapeHtml(accountTypeImage)}" alt="" />` : ""}
-            <b>${escapeHtml(account.label)}</b>${account.accountType ? ` <span style="color:var(--qts-panel-accent, #ffd700)">${escapeHtml(account.accountType)}</span>` : ""}
+            <b>${escapeHtml(account.label)}</b>${account.accountType ? ` <span style="color:var(--qts-panel-accent, #4c9be8)">${escapeHtml(account.accountType)}</span>` : ""}
           </div>
           <div style="margin-top:4px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <small>${escapeHtml(account.username || "-")}</small>
             <small>${passwordDisplay}</small>
-            ${account.password ? `<button type="button" class="action" data-reveal-account="${escapeHtml(account.id)}" style="height:22px;padding:0 8px;font-size:10px">${revealed ? ICON("eyeSlash") : ICON("eye")}</button>` : ""}
-            ${account.username ? `<button type="button" class="action" data-copy-account="${escapeHtml(account.id)}" style="height:22px;padding:0 8px;font-size:10px" title="Copiar usuário">${ICON("copy")}</button>` : ""}
-            <button type="button" class="action" data-copy-account-all="${escapeHtml(account.id)}" style="height:22px;padding:0 8px;font-size:10px">${ICON("copy")} Copiar tudo</button>
+            ${account.password ? `<button type="button" class="action" data-reveal-account="${escapeHtml(account.id)}" style="height:22px;padding:0 8px;font-size:12px">${revealed ? ICON("eyeSlash") : ICON("eye")}</button>` : ""}
+            ${account.username ? `<button type="button" class="action" data-copy-account="${escapeHtml(account.id)}" style="height:22px;padding:0 8px;font-size:12px" title="Copiar usuário">${ICON("copy")}</button>` : ""}
+            <button type="button" class="action" data-copy-account-all="${escapeHtml(account.id)}" style="height:22px;padding:0 8px;font-size:12px">${ICON("copy")} Copiar tudo</button>
           </div>
           ${renderCustomFieldChips(account.customFields)}
           ${account.notes ? `<small style="display:block;margin-top:4px;color:#888">${escapeHtml(account.notes)}</small>` : ""}
@@ -6121,7 +6390,7 @@ function renderPaymentMethodsList() {
     return `<div class="qts-net-item" style="cursor:default">
       <div style="display:flex;align-items:center;gap:6px">
         ${paymentTypeImage ? `<img class="qts-catalog-image" src="${escapeHtml(paymentTypeImage)}" alt="" />` : ""}
-        <b>${escapeHtml(method.label || state.t.paymentMethodFallback)}</b> <span style="color:var(--qts-panel-accent, #ffd700)">${escapeHtml(method.type || "other")}</span>
+        <b>${escapeHtml(method.label || state.t.paymentMethodFallback)}</b> <span style="color:var(--qts-panel-accent, #4c9be8)">${escapeHtml(method.type || "other")}</span>
       </div>
       <div style="margin-top:6px;display:grid;gap:4px">
         ${fieldRow("Número", method.value, "value")}
@@ -6130,8 +6399,8 @@ function renderPaymentMethodsList() {
         ${fieldRow("CVV", method.cvv, "cvv")}
       </div>
       <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap">
-        ${method.value ? `<button type="button" class="action" data-reveal-payment="${escapeHtml(method.id)}" style="height:24px;padding:0 8px;font-size:10px">${revealed ? ICON("eyeSlash") : ICON("eye")} ${revealed ? "Ocultar" : "Revelar"}</button>` : ""}
-        <button type="button" class="action" data-copy-payment-all="${escapeHtml(method.id)}" style="height:24px;padding:0 8px;font-size:10px">${ICON("copy")} Copiar tudo</button>
+        ${method.value ? `<button type="button" class="action" data-reveal-payment="${escapeHtml(method.id)}" style="height:24px;padding:0 8px;font-size:12px">${revealed ? ICON("eyeSlash") : ICON("eye")} ${revealed ? "Ocultar" : "Revelar"}</button>` : ""}
+        <button type="button" class="action" data-copy-payment-all="${escapeHtml(method.id)}" style="height:24px;padding:0 8px;font-size:12px">${ICON("copy")} Copiar tudo</button>
       </div>
       ${method.notes ? `<small style="display:block;margin-top:4px;color:#888">${escapeHtml(method.notes)}</small>` : ""}
     </div>`;
@@ -6214,7 +6483,7 @@ function renderResourcesList() {
     </div>
     <div style="display:grid;gap:10px">${resources.length ? resources.map((resource) => `
       <a class="qts-net-item" href="${escapeHtml(resource.safeUrl)}" target="_blank" rel="noopener noreferrer" style="display:block;color:#fff;text-decoration:none">
-        ${resource.icon ? `<img class="qts-catalog-image" src="${escapeHtml(resource.icon)}" alt="" />` : ""}<b>${escapeHtml(resource.label || resource.safeUrl)}</b>${resource.category ? ` <span style="color:var(--qts-panel-accent, #ffd700)">${escapeHtml(resource.category)}</span>` : ""}
+        ${resource.icon ? `<img class="qts-catalog-image" src="${escapeHtml(resource.icon)}" alt="" />` : ""}<b>${escapeHtml(resource.label || resource.safeUrl)}</b>${resource.category ? ` <span style="color:var(--qts-panel-accent, #4c9be8)">${escapeHtml(resource.category)}</span>` : ""}
         <small style="display:block;margin-top:4px;color:#888">${escapeHtml(resource.safeUrl)}</small>
       </a>
     `).join("") : renderFilterEmptyState(t.noFilterResults, hasActiveListFilter(resourcesFilterState))}</div>
@@ -6446,7 +6715,7 @@ function breakpointStyles() {
   // and feature buttons (bpUrl/bpDeviceA/B/bpReload/zoom/syncScroll/syncClick/bpShot/bpRecord/bpClose)
   // are kept, only restyled.
   return `
-    .qts-bp-overlay { --bp-bg:#0b0b0b;--bp-surface:#141414;--bp-control:#1d1d1d;--bp-border:#333;--bp-text:#fff;--bp-muted:#aaa;--bp-accent:var(--qts-ui-primary,#5b35e8);--bp-accent-contrast:var(--qts-ui-primary-contrast,#fff); position: fixed; inset: 0; z-index: 2147483647; background: var(--bp-bg); display: flex; flex-direction: column; font: 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--bp-text); }
+    .qts-bp-overlay { --bp-bg:#0a1428;--bp-surface:#162033;--bp-control:#1d1d1d;--bp-border:#2a3850;--bp-text:#fff;--bp-muted:#aaa;--bp-accent:var(--qts-ui-primary,#1f6dab);--bp-accent-contrast:var(--qts-ui-primary-contrast,#fff); position: fixed; inset: 0; z-index: 2147483647; background: var(--bp-bg); display: flex; flex-direction: column; font: 13px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--bp-text); }
     :host([data-theme="light"]) .qts-bp-overlay { --bp-bg:#eef1f6;--bp-surface:#fff;--bp-control:#f2f4f8;--bp-border:#b8c2d3;--bp-text:#171a24;--bp-muted:#58647a; }
     @media (prefers-color-scheme:light) { :host([data-theme="system"]) .qts-bp-overlay { --bp-bg:#eef1f6;--bp-surface:#fff;--bp-control:#f2f4f8;--bp-border:#b8c2d3;--bp-text:#171a24;--bp-muted:#58647a; } }
     .qts-bp-topbar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--bp-border); background: var(--bp-surface); flex-wrap: wrap; }
@@ -6475,17 +6744,17 @@ function breakpointStyles() {
     .qts-bp-laptop-bar { width: 100%; display: flex; align-items: center; gap: 8px; padding: 6px 10px; }
     .qts-bp-laptop-bar .dot { width: 8px; height: 8px; border-radius: 50%; }
     .qts-bp-laptop-bar .dot.r { background: #ff5f57; } .qts-bp-laptop-bar .dot.y { background: #febc2e; } .qts-bp-laptop-bar .dot.g { background: #28c840; }
-    .qts-bp-address { margin-left: 8px; padding: 3px 10px; border-radius: 6px; background: var(--bp-surface); color: var(--bp-muted); font-size: 10px; }
-    .qts-bp-phone-status { width: 100%; display: flex; justify-content: space-between; padding: 4px 14px; color: var(--bp-muted); font-size: 10px; }
+    .qts-bp-address { margin-left: 8px; padding: 3px 10px; border-radius: 6px; background: var(--bp-surface); color: var(--bp-muted); font-size: 12px; }
+    .qts-bp-phone-status { width: 100%; display: flex; justify-content: space-between; padding: 4px 14px; color: var(--bp-muted); font-size: 12px; }
     .qts-bp-viewport-wrap { position: relative; overflow: hidden; background: #fff; border-radius: 4px; }
     .qts-bp-viewport-wrap iframe { position: absolute; top: 0; left: 0; transform-origin: top left; border: 0; }
     .qts-bp-home-indicator { width: 90px; height: 4px; border-radius: 99px; background: var(--bp-border); margin-top: 8px; }
-    .qts-bp-content-zoom { position:absolute; left:50%; bottom:16px; transform:translateX(-50%); display:flex; align-items:center; gap:7px; min-height:32px; padding:4px 8px; border:1px solid var(--bp-border); border-radius:9px; background:var(--bp-surface); color:var(--bp-muted); font-size:10px; white-space:nowrap; }
+    .qts-bp-content-zoom { position:absolute; left:50%; bottom:16px; transform:translateX(-50%); display:flex; align-items:center; gap:7px; min-height:32px; padding:4px 8px; border:1px solid var(--bp-border); border-radius:9px; background:var(--bp-surface); color:var(--bp-muted); font-size:12px; white-space:nowrap; }
     .qts-bp-content-zoom input { width:90px; accent-color: var(--bp-accent); }
     .qts-bp-content-zoom button { all:unset; display:grid; place-items:center; width:22px; height:22px; border-radius:6px; background:var(--bp-control); color:var(--bp-text); cursor:pointer; font-size:14px; font-weight:900; }
     .qts-bp-content-zoom button:hover { background: color-mix(in srgb, var(--bp-accent) 22%, var(--bp-control)); color: var(--bp-accent); }
     .qts-bp-content-zoom strong { min-width:34px; color:var(--bp-text); text-align:center; font-variant-numeric:tabular-nums; }
-    .qts-bp-scale-label { position:absolute; left:50%; bottom:0; transform:translateX(-50%); color:var(--bp-muted); font-size:10px; white-space:nowrap; }
+    .qts-bp-scale-label { position:absolute; left:50%; bottom:0; transform:translateX(-50%); color:var(--bp-muted); font-size:12px; white-space:nowrap; }
   `;
 }
 
@@ -6738,14 +7007,8 @@ function openBreakpointViewer() {
     iframeA.addEventListener("load", attach, { once: true });
   }
 
-  function showToolbarToast(message) {
-    const toast = document.createElement("div");
-    toast.textContent = message;
-    const light = state.workspace?.preferences?.appearanceTheme === "light";
-    toast.style.cssText = `position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:${light ? "#fff" : "#101010"};color:${light ? "#171a24" : "#fff"};border:1px solid var(--qts-ui-primary, ${light ? "#5b35e8" : "#ffd700"});border-radius:999px;padding:10px 16px;z-index:2147483647;font-size:12px;max-width:80vw;text-align:center;box-shadow:0 12px 30px rgba(0,0,0,.24)`;
-    drawerHost.appendChild(toast);
-    window.setTimeout(() => toast.remove(), 3500);
-  }
+  // Same corner toasts as the rest of the toolbar (they stack above this full-screen overlay).
+  const showToolbarToast = (message) => showQaToast(message, "warning");
 
   urlInput.addEventListener("change", () => { void syncMobileEmulation(); });
   drawerHost.querySelector("#bpReload").addEventListener("click", async () => {
@@ -7639,7 +7902,7 @@ document.addEventListener("qts:mt-hold-request", (event) => {
 // Multi Testador consensus panel. It lives in the toolbar shadow root OUTSIDE the drawer (so it shows
 // with the drawer closed), which is why it carries its own <style> instead of drawerStyles().
 const MT_FLOAT_CSS = `
-  .qts-mt-float { --qts-panel:#0b0b0b; --qts-panel-2:#1a1a1a; --qts-panel-text:#fff; --qts-panel-muted:#b5b5b5; --qts-panel-border:#3a3a3a; position: fixed; right: 16px; bottom: 76px; z-index: 2147483647; display: grid; gap: 10px; width: min(340px, calc(100vw - 32px)); max-height: calc(100vh - 140px); overflow-y: auto; font: 500 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .qts-mt-float { --qts-panel:#0a1428; --qts-panel-2:#1a1a1a; --qts-panel-text:#fff; --qts-panel-muted:#b5b5b5; --qts-panel-border:#3a3a3a; position: fixed; right: 16px; bottom: 76px; z-index: 2147483647; display: grid; gap: 10px; width: min(340px, calc(100vw - 32px)); max-height: calc(100vh - 140px); overflow-y: auto; font: 500 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
   :host([data-theme="light"]) .qts-mt-float { --qts-panel:#fff; --qts-panel-2:#f2f4f8; --qts-panel-text:#171a24; --qts-panel-muted:#4f5b70; --qts-panel-border:#b8c2d3; }
   @media (prefers-color-scheme: light) { :host([data-theme="system"]) .qts-mt-float { --qts-panel:#fff; --qts-panel-2:#f2f4f8; --qts-panel-text:#171a24; --qts-panel-muted:#4f5b70; --qts-panel-border:#b8c2d3; } }
   .qts-mt-float-item { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--qts-panel-border); border-radius: 12px; background: var(--qts-panel); color: var(--qts-panel-text); box-shadow: 0 14px 34px rgba(0,0,0,.32); }
@@ -7653,17 +7916,17 @@ const MT_FLOAT_CSS = `
   .qts-mt-float-row button { flex: 1 1 120px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--qts-panel-border); border-radius: 8px; background: var(--qts-panel-2); color: var(--qts-panel-text); font-family: inherit; font-size: 12px; font-weight: 800; line-height: 1; cursor: pointer; }
   .qts-mt-float-row button.isPrimary { border-color: var(--qts-ui-success, #15803d); background: var(--qts-ui-success, #15803d); color: #fff; }
   .qts-mt-float-row button.isDanger { border-color: var(--qts-ui-danger, #b91c1c); background: var(--qts-ui-danger, #b91c1c); color: #fff; }
-  .qts-mt-float-row button:focus-visible { outline: 3px solid var(--qts-ui-primary, #5b35e8); outline-offset: 2px; }
+  .qts-mt-float-row button:focus-visible { outline: 3px solid var(--qts-ui-primary, #1f6dab); outline-offset: 2px; }
   .qts-mt-float svg { width: 14px; height: 14px; flex: none; }
   .qts-mt-voters { display: flex; flex-wrap: wrap; gap: 6px; }
-  .qts-mt-voters span { padding: 2px 8px; border: 1px solid var(--qts-panel-border); border-radius: 999px; font-size: 11px; font-weight: 750; }
+  .qts-mt-voters span { padding: 2px 8px; border: 1px solid var(--qts-panel-border); border-radius: 999px; font-size: 13px; font-weight: 750; }
   .qts-mt-voters span[data-approved="true"] { border-color: var(--qts-ui-success, #16a34a); color: var(--qts-ui-success, #16a34a); }
 `;
 
 const MT_PROPOSAL_SURFACE_CSS = `
-  .qts-mt-proposal { position: absolute; box-sizing: border-box; border: 3px dashed var(--qts-mt-color, #5b35e8); border-radius: 8px; animation: qts-mt-proposal-pulse 1.4s ease-in-out infinite; }
+  .qts-mt-proposal { position: absolute; box-sizing: border-box; border: 3px dashed var(--qts-mt-color, #1f6dab); border-radius: 8px; animation: qts-mt-proposal-pulse 1.4s ease-in-out infinite; }
   .qts-mt-proposal.isPoint { width: 30px; height: 30px; border-radius: 50%; }
-  .qts-mt-proposal-label { position: absolute; left: -3px; bottom: calc(100% + 4px); max-width: 280px; overflow: hidden; padding: 3px 9px; border-radius: 999px; background: var(--qts-mt-color, #5b35e8); color: #fff; font: 800 11px/1.35 system-ui, sans-serif; text-overflow: ellipsis; white-space: nowrap; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
+  .qts-mt-proposal-label { position: absolute; left: -3px; bottom: calc(100% + 4px); max-width: 280px; overflow: hidden; padding: 3px 9px; border-radius: 999px; background: var(--qts-mt-color, #1f6dab); color: #fff; font: 800 11px/1.35 system-ui, sans-serif; text-overflow: ellipsis; white-space: nowrap; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
   @keyframes qts-mt-proposal-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
   @media (prefers-reduced-motion: reduce) { .qts-mt-proposal { animation: none; } }
 `;
@@ -7688,7 +7951,7 @@ function mtRenderProposalMarkers() {
     const node = document.createElement("div");
     node.className = "qts-mt-proposal";
     node.dataset.mtProposalMarker = proposal.id;
-    node.style.setProperty("--qts-mt-color", member?.color || "#5b35e8");
+    node.style.setProperty("--qts-mt-color", member?.color || "#1f6dab");
     const element = mtResolveProposalElement(proposal);
     const rect = element?.getBoundingClientRect();
     if (rect && rect.width > 0 && rect.height > 0) {
@@ -7878,7 +8141,7 @@ function mtRenderDrawer() {
     const member = mtMember(proposal.from);
     const elsewhere = proposal.url !== mtPageKey();
     return `<li class="qts-mt-member" data-mt-proposal="${escapeHtml(proposal.id)}">
-      <span class="qts-mt-dot" style="background:${escapeHtml(member?.color || "#5b35e8")}"></span>
+      <span class="qts-mt-dot" style="background:${escapeHtml(member?.color || "#1f6dab")}"></span>
       <span class="qts-mt-name">${escapeHtml(member?.nickname || translateQaSurfaceText("Testador"))}: <small>${escapeHtml(mtProposalText(proposal))}${elsewhere ? ` (${escapeHtml(translateQaSurfaceText("em outra tela"))}: ${escapeHtml(proposal.url)})` : ""}</small></span>
       ${elsewhere ? "" : `<button type="button" class="action" data-mt-show="${escapeHtml(proposal.id)}">${ICON("eye")} ${escapeHtml(translateQaSurfaceText("Mostrar"))}</button>`}
       <button type="button" class="action" data-mt-dismiss="${escapeHtml(proposal.id)}">${escapeHtml(translateQaSurfaceText("Descartar"))}</button>
@@ -8046,7 +8309,7 @@ const KEY_VIEW_MODIFIER_KEYS = new Set(["Control", "Alt", "Shift", "Meta", "AltG
 // ---------------------------------------------------------------------------
 const CURSOR_DEFAULTS = Object.freeze({
   name: "",
-  color: "#5b35e8",
+  color: "#1f6dab",
   pointer: "system",
   pointerFill: "filled",
   clickMode: "mouse",
@@ -8296,8 +8559,8 @@ const CURSOR_FIGURE_CSS = `
   /* Filled: the body wears the tester color with a contrasting outline. Hollow: neutral surface,
      outline and accents in the tester color. Buttons share the body paint until clicked. */
   /* --qts-mouse-body / --qts-mouse-lines (optional, from the body and line pickers) override either. */
-  .qts-mouse-figure[data-mouse-fill="filled"] { --qts-mouse-paint: var(--qts-mouse-body, var(--qts-cursor-color, #5b35e8)); --qts-mouse-ink: var(--qts-mouse-lines, var(--qts-cursor-contrast, #fff)); --qts-mouse-art-color: color-mix(in srgb, var(--qts-mouse-ink) 55%, transparent); }
-  .qts-mouse-figure[data-mouse-fill="outline"] { --qts-mouse-paint: var(--qts-mouse-body, var(--qts-mouse-surface)); --qts-mouse-ink: var(--qts-mouse-lines, var(--qts-cursor-color, #5b35e8)); --qts-mouse-art-color: color-mix(in srgb, var(--qts-mouse-ink) 50%, transparent); }
+  .qts-mouse-figure[data-mouse-fill="filled"] { --qts-mouse-paint: var(--qts-mouse-body, var(--qts-cursor-color, #1f6dab)); --qts-mouse-ink: var(--qts-mouse-lines, var(--qts-cursor-contrast, #fff)); --qts-mouse-art-color: color-mix(in srgb, var(--qts-mouse-ink) 55%, transparent); }
+  .qts-mouse-figure[data-mouse-fill="outline"] { --qts-mouse-paint: var(--qts-mouse-body, var(--qts-mouse-surface)); --qts-mouse-ink: var(--qts-mouse-lines, var(--qts-cursor-color, #1f6dab)); --qts-mouse-art-color: color-mix(in srgb, var(--qts-mouse-ink) 50%, transparent); }
   .qts-mouse-body, .qts-mouse-left, .qts-mouse-right { fill: var(--qts-mouse-paint); stroke: var(--qts-mouse-ink); stroke-width: 1.6; stroke-linejoin: round; transition: fill 90ms ease; }
   .qts-mouse-figure[data-mouse-fill="outline"] :is(.qts-mouse-body, .qts-mouse-left, .qts-mouse-right) { stroke-width: 2.2; }
   .qts-mouse-divider, .qts-mouse-line { fill: none; stroke: var(--qts-mouse-ink); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
@@ -8317,11 +8580,11 @@ const CURSOR_FIGURE_CSS = `
   :host([data-action="scroll-up"]) .qts-mouse-arrow-up, :host([data-action="scroll-down"]) .qts-mouse-arrow-down { display: block; }
   .qts-pointer-figure { display: block; width: 100%; height: 100%; overflow: visible; }
   .qts-pointer-shape { stroke-linejoin: round; stroke-linecap: round; }
-  .qts-pointer-figure[data-pointer-fill="filled"] .qts-pointer-shape { fill: var(--qts-cursor-color, #5b35e8); stroke: #fff; stroke-width: 1.6; }
-  .qts-pointer-figure[data-pointer-fill="outline"] .qts-pointer-shape { fill: rgba(255,255,255,.94); stroke: var(--qts-cursor-color, #5b35e8); stroke-width: 2; }
+  .qts-pointer-figure[data-pointer-fill="filled"] .qts-pointer-shape { fill: var(--qts-cursor-color, #1f6dab); stroke: #fff; stroke-width: 1.6; }
+  .qts-pointer-figure[data-pointer-fill="outline"] .qts-pointer-shape { fill: rgba(255,255,255,.94); stroke: var(--qts-cursor-color, #1f6dab); stroke-width: 2; }
   .qts-pointer-figure[data-pointer="hand"] .qts-pointer-shape { stroke-width: 1; }
   .qts-pointer-figure[data-pointer="hand"][data-pointer-fill="outline"] .qts-pointer-shape { stroke-width: 1.2; }
-  .qts-cursor-label { display: inline-block; max-width: 200px; padding: 2px 9px; border-radius: 999px; background: var(--qts-cursor-color, #5b35e8); color: var(--qts-cursor-contrast, #fff); font: 800 11px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+  .qts-cursor-label { display: inline-block; max-width: 200px; padding: 2px 9px; border-radius: 999px; background: var(--qts-cursor-color, #1f6dab); color: var(--qts-cursor-contrast, #fff); font: 800 11px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
   .qts-cursor-label[hidden] { display: none; }
   /* Click effects, one element per press, colored by the button that fired it. */
   .qts-click-effect { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; color: var(--qts-click-left-color); }
@@ -8889,7 +9152,7 @@ function openKeyView() {
   const cursorDraft = { ...cursor, clickColors: { ...cursor.clickColors } };
   const choice = (group, key, label, artHtml, pressed, artClass = "") => `<button type="button" class="qts-choice" data-cursor-choice="${group}" data-value="${key}" aria-pressed="${pressed}" title="${escapeHtml(label)}"><span class="qts-choice-art ${artClass}">${artHtml}</span><span class="qts-choice-label">${escapeHtml(label)}</span></button>`;
   const segment = (group, key, label, icon, pressed) => `<button type="button" data-cursor-choice="${group}" data-value="${key}" aria-pressed="${pressed}">${ICON(icon)}<span>${escapeHtml(label)}</span></button>`;
-  const systemPointerArt = `<svg viewBox="0 0 13 20" aria-hidden="true"><path d="M1 1v15.5l4-3.8 2.6 5.8 2.4-1-2.5-5.6H13Z" fill="#fff" stroke="#111" stroke-width="1.1" stroke-linejoin="round"/></svg>`;
+  const systemPointerArt = `<svg viewBox="0 0 13 20" aria-hidden="true"><path d="M1 1v15.5l4-3.8 2.6 5.8 2.4-1-2.5-5.6H13Z" fill="#fff" stroke="#0d182b" stroke-width="1.1" stroke-linejoin="round"/></svg>`;
   const pointerChoices = () => POINTER_STYLE_KEYS.map((key) => choice("pointer", key, POINTER_STYLES[key].label, key === "system" ? systemPointerArt : renderPointerFigure({ ...cursorDraft, pointer: key }), cursorDraft.pointer === key, "isPointer")).join("");
   const mouseStyleChoices = () => MOUSE_STYLE_KEYS.map((key) => choice("mouseStyle", key, MOUSE_STYLES[key].label, renderMouseFigure({ ...cursorDraft, mouseStyle: key }), cursorDraft.mouseStyle === key)).join("");
   const mouseArtChoices = () => MOUSE_ART_KEYS.map((key) => choice("mouseArt", key, MOUSE_ARTS[key].label, renderMouseFigure({ ...cursorDraft, mouseArt: key }), cursorDraft.mouseArt === key)).join("");
@@ -8917,7 +9180,7 @@ function openKeyView() {
           <div class="qts-segmented" id="cursorMouseFill">${segment("mouseFill", "filled", "Preenchido", "circleFill", cursor.mouseFill === "filled")}${segment("mouseFill", "outline", "Vazado", "circleOutline", cursor.mouseFill === "outline")}</div>
           <p class="qts-cursor-subtitle">Cores do mouse</p>
           <div class="qts-click-colors">
-            <label>Corpo<input type="color" data-mouse-color="mouseBodyColor" value="#5b35e8" /></label>
+            <label>Corpo<input type="color" data-mouse-color="mouseBodyColor" value="#1f6dab" /></label>
             <label>Linhas<input type="color" data-mouse-color="mouseLineColor" value="#ffffff" /></label>
           </div>
           <button type="button" class="action" id="cursorMouseColorsReset">Cores automáticas</button>
@@ -9113,37 +9376,79 @@ function openKeyView() {
 // -- previously two toasts fired close together (a common case: an action's own confirmation plus
 // a follow-up warning) landed on top of each other at the same fixed spot. column-reverse means a
 // new toast grows the stack upward from the anchored bottom position, like a real toast stack.
+// Toasts (founder request 2026-12-28): compact cards in a corner instead of big centered pills
+// stacked over the page. One helper for the whole toolbar:
+//   showQaToast(message, tone = "info", { actionLabel, onAction, duration })
+// tone: "info" | "success" | "warning" | "error". Errors stay until closed; the rest leave after
+// TOAST_DURATION_MS (paused while hovered or focused). Identical messages are merged, at most
+// TOAST_MAX_VISIBLE stay on screen (newest on top) and toasts never take focus.
+const TOAST_DURATION_MS = 4_000; // long enough to read two short lines, short enough not to linger
+const TOAST_MAX_VISIBLE = 3;
+const TOAST_SUCCESS_HINT = /\b(copiad|salv|aplicad|criad|exportad|baixad|restaurad|conclu[íi]d|removid|desativad|cop[ia]ed|saved|applied|created|exported|downloaded|restored|removed|guardad|aplicad|cread|descargad)/i;
+const TOAST_ICONS = { info: "info", success: "pass", warning: "warning", error: "fail" };
+
 function ensureToastContainer() {
   if (!state.shadowRoot) return null;
   let container = state.shadowRoot.getElementById("qtsToastContainer");
-  if (container) return container;
-  container = document.createElement("div");
-  container.id = "qtsToastContainer";
-  container.style.cssText = "position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:2147483647;display:flex;flex-direction:column-reverse;gap:8px;align-items:center;pointer-events:none;max-width:min(620px,88vw)";
-  state.shadowRoot.appendChild(container);
+  if (!container) {
+    container = document.createElement("div");
+    container.id = "qtsToastContainer";
+    container.className = "qts-toast-stack";
+    container.setAttribute("role", "status");
+    container.setAttribute("aria-live", "polite");
+    state.shadowRoot.appendChild(container);
+  }
+  placeToastContainer(container);
   return container;
 }
 
-function showQaToast(message, tone = "info") {
+// Bottom-right by default; bottom-left when a drawer sits on the right; above the bar when the bar
+// is at the bottom. Mobile widths use the full width (CSS media query).
+function placeToastContainer(container) {
+  const backdrop = state.shadowRoot?.getElementById("drawerBackdrop");
+  const drawerOnRight = backdrop && (backdrop.dataset.position || "right") === "right";
+  container.dataset.side = drawerOnRight ? "left" : "right";
+  container.style.setProperty("--qts-toast-bottom", `${effectiveToolbarPosition() === "bottom" ? getCurrentHeight() + 12 : 16}px`);
+}
+
+function showQaToast(message, tone = "info", { actionLabel = "", onAction = null, duration } = {}) {
   const container = ensureToastContainer();
   if (!container) return;
-  const light = state.workspace?.preferences?.appearanceTheme === "light";
+  const text = translateQaSurfaceText(String(message ?? ""));
+  // shortcut: ~80 older calls pass no tone; a finished action ("copiado", "salvo"...) reads as success.
+  // Upgrade by passing the tone explicitly at each call site when touching it.
+  const kind = TOAST_ICONS[tone] ? (tone === "info" && TOAST_SUCCESS_HINT.test(String(message)) ? "success" : tone) : "info";
+  const existing = [...container.children].find((node) => node.dataset.text === text && node.dataset.tone === kind);
+  if (existing) { existing._qtsRestart?.(); container.prepend(existing); return; }
   const toast = document.createElement("div");
-  toast.textContent = translateQaSurfaceText(message);
-  const toastAccent = tone === "error" ? `var(--qts-ui-danger, ${light ? "#c92331" : "#ff6767"})` : `var(--qts-ui-primary, ${light ? "#5b35e8" : "#ffd700"})`;
-  toast.style.cssText = `pointer-events:auto;padding:10px 16px;border:1px solid ${toastAccent};border-radius:999px;background:${light ? "#fff" : "#0b0b0b"};color:${light ? "#171a24" : "#fff"};font:700 12px/1.35 sans-serif;box-shadow:0 12px 30px rgba(0,0,0,.28);opacity:0;transform:translateY(14px) scale(.92);transition:opacity 220ms ease,transform 260ms cubic-bezier(.34,1.56,.64,1)`;
-  container.appendChild(toast);
-  requestAnimationFrame(() => {
-    toast.style.opacity = "1";
-    toast.style.transform = "translateY(0) scale(1)";
-  });
+  toast.className = `qts-toast is-${kind}`;
+  toast.dataset.text = text;
+  toast.dataset.tone = kind;
+  if (kind === "error") toast.setAttribute("role", "alert");
+  toast.innerHTML = `<span class="qts-toast-icon" aria-hidden="true">${ICON(TOAST_ICONS[kind])}</span><p class="qts-toast-text"></p>${actionLabel ? '<button type="button" class="qts-toast-action"></button>' : ""}<button type="button" class="qts-toast-close" aria-label="${escapeHtml(state.t?.close || "Fechar")}">${ICON("fail")}</button>`;
+  toast.querySelector(".qts-toast-text").textContent = text;
+  let timer = 0;
   const dismiss = () => {
-    toast.style.transition = "opacity 180ms ease,transform 180ms ease";
-    toast.style.opacity = "0";
-    toast.style.transform = "translateY(-10px) scale(.94)";
-    toast.addEventListener("transitionend", () => toast.remove(), { once: true });
+    window.clearTimeout(timer);
+    toast.classList.remove("isIn");
+    toast.classList.add("isOut");
+    // Same 160ms as the CSS exit transition; with reduced motion there is no transition at all.
+    window.setTimeout(() => toast.remove(), window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 170);
   };
-  window.setTimeout(dismiss, 3_500);
+  const lifetime = duration ?? (kind === "error" ? 0 : TOAST_DURATION_MS);
+  const restart = () => { window.clearTimeout(timer); if (lifetime > 0) timer = window.setTimeout(dismiss, lifetime); };
+  toast._qtsRestart = restart;
+  toast.addEventListener("mouseenter", () => window.clearTimeout(timer));
+  toast.addEventListener("mouseleave", restart);
+  toast.addEventListener("focusin", () => window.clearTimeout(timer));
+  toast.addEventListener("focusout", restart);
+  toast.querySelector(".qts-toast-close").addEventListener("click", dismiss);
+  const action = toast.querySelector(".qts-toast-action");
+  if (action) { action.textContent = translateQaSurfaceText(actionLabel); action.addEventListener("click", () => { onAction?.(); dismiss(); }); }
+  container.prepend(toast);
+  [...container.children].slice(TOAST_MAX_VISIBLE).forEach((node) => node.remove());
+  requestAnimationFrame(() => toast.classList.add("isIn"));
+  restart();
 }
 
 async function persistWorkspaceState() {
@@ -9544,7 +9849,7 @@ function openHolofoteTool() {
         <rect width="200" height="120" fill="#2a2a2a" />
         <rect x="14" y="14" width="60" height="8" rx="2" fill="#555" /><rect x="14" y="30" width="90" height="8" rx="2" fill="#555" /><rect x="126" y="80" width="60" height="8" rx="2" fill="#555" /><rect x="14" y="96" width="40" height="8" rx="2" fill="#555" />
         <rect id="holofotePreviewOverlay" width="200" height="120" fill="#000" mask="url(#holofotePreviewMask)" />
-        <circle id="holofotePreviewRing" cx="100" cy="60" r="30" fill="none" stroke="var(--qts-ui-primary,#ffd700)" stroke-width="2" stroke-dasharray="4 3" />
+        <circle id="holofotePreviewRing" cx="100" cy="60" r="30" fill="none" stroke="var(--qts-ui-primary,#4c9be8)" stroke-width="2" stroke-dasharray="4 3" />
       </svg><small>${escapeHtml(translateQaSurfaceText("Prévia: como o holofote aparece ao redor do mouse"))}</small></div>
       <label class="qts-field-label">Efeito<select id="holofoteEffect">
         <option value="darken">Escurecer</option>
@@ -9917,10 +10222,10 @@ function openElementCapture() {
     view: "elementCapture",
     bodyHtml: `<div class="qts-card-actions"><button class="action" id="elementCaptureRescan" type="button">Recapturar</button><button class="action" id="elementViewToggle" type="button">Ver elementos</button><button class="action primary" id="elementCaptureExport" type="button">Exportar CSV</button></div>
       <div class="qts-toolbar-row" id="elementViewFilters" hidden>
-        <label style="display:flex;align-items:center;gap:4px;font-size:11px"><input type="checkbox" data-view-field="id" checked /> #id</label>
-        <label style="display:flex;align-items:center;gap:4px;font-size:11px"><input type="checkbox" data-view-field="testId" checked /> data-test-id</label>
-        <label style="display:flex;align-items:center;gap:4px;font-size:11px"><input type="checkbox" data-view-field="role" /> role</label>
-        <label style="display:flex;align-items:center;gap:4px;font-size:11px"><input type="checkbox" data-view-field="xpath" /> XPath</label>
+        <label style="display:flex;align-items:center;gap:4px;font-size:13px"><input type="checkbox" data-view-field="id" checked /> #id</label>
+        <label style="display:flex;align-items:center;gap:4px;font-size:13px"><input type="checkbox" data-view-field="testId" checked /> data-test-id</label>
+        <label style="display:flex;align-items:center;gap:4px;font-size:13px"><input type="checkbox" data-view-field="role" /> role</label>
+        <label style="display:flex;align-items:center;gap:4px;font-size:13px"><input type="checkbox" data-view-field="xpath" /> XPath</label>
       </div>
       <div class="qts-toolbar-row"><input type="search" id="elementCaptureSearch" class="qts-toolbar-search" placeholder="Buscar por texto, tag, test-id, CSS ou XPath..." /></div>
       <div class="qts-status" id="elementCaptureStatus"></div>
@@ -10258,14 +10563,14 @@ function selectPageElement({ accepts = () => true, resolve = (target) => target,
   cancelElementSelection();
   const style = document.createElement("style");
   style.id = "qts-element-selector-style";
-  style.textContent = "html.qts-selecting,html.qts-selecting *{cursor:crosshair!important}.qts-selection-candidate{outline:3px solid var(--qts-ui-primary, #ffd700)!important;outline-offset:2px!important}";
+  style.textContent = "html.qts-selecting,html.qts-selecting *{cursor:crosshair!important}.qts-selection-candidate{outline:3px solid var(--qts-ui-primary, #4c9be8)!important;outline-offset:2px!important}";
   document.documentElement.appendChild(style);
   document.documentElement.classList.add("qts-selecting");
   // Reinforces that Esc cancels - the first toast (below) gets buried once a few "not
   // compatible" rejection toasts stack up, which previously left the only cancel hint invisible.
   const hint = document.createElement("div");
   hint.className = "qts-floating-item";
-  hint.style.cssText = "position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:2147483647;background:#0b0b0b;color:var(--qts-ui-primary, #ffd700);border:1px solid var(--qts-ui-primary, #ffd700);border-radius:999px;padding:6px 14px;font:700 11px sans-serif;pointer-events:none";
+  hint.style.cssText = "position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:2147483647;background:#0a1428;color:var(--qts-ui-primary, #4c9be8);border:1px solid var(--qts-ui-primary, #4c9be8);border-radius:999px;padding:6px 14px;font:700 11px sans-serif;pointer-events:none";
   hint.textContent = `${translateQaSurfaceText("Esc para cancelar a seleção")} · ↑ ↓`;
   document.body.appendChild(hint);
   let candidate = null;
@@ -10514,7 +10819,7 @@ function showLocatorReveal(element, clientX, clientY) {
   document.body.appendChild(panel);
   panel.querySelector("[data-close]").addEventListener("click", () => panel.remove());
   panel.querySelectorAll("[data-copy]").forEach((button) => button.addEventListener("click", () => {
-    navigator.clipboard?.writeText(button.dataset.copy || "").then(() => showQaToast("Copiado para a área de transferência."));
+    navigator.clipboard?.writeText(button.dataset.copy || "").then(() => showQaToast("Copiado.", "success"));
   }));
 }
 
@@ -10945,7 +11250,7 @@ document.addEventListener("qts:freeze-clock-state", (event) => {
   const wasFrozen = state.clockFrozen;
   state.clockFrozen = Boolean(event.detail?.frozen);
   state.shadowRoot?.getElementById("freezeClockMenuItem")?.classList.toggle("isActive", state.clockFrozen);
-  if (wasFrozen !== state.clockFrozen) showQaToast(state.clockFrozen ? `Tempo congelado em ${new Date().toLocaleString()}. Use Clear active tools para descongelar.` : "Tempo descongelado.");
+  if (wasFrozen !== state.clockFrozen) showQaToast(state.clockFrozen ? state.t.clockFrozenToast.replace("{time}", new Date().toLocaleString()) : state.t.clockUnfrozenToast);
   refreshActiveToolsStrip();
 });
 document.addEventListener("qts:force-http-state", (event) => {
@@ -10976,7 +11281,7 @@ function refreshActiveToolsStrip() {
   }
   strip.replaceChildren(...entries.map(([key, label, , disable]) => {
     const chip = document.createElement("span");
-    chip.style.cssText = "display:inline-flex;align-items:center;gap:6px;padding:5px 6px 5px 10px;border-radius:6px;background:#0b0b0b;color:#fff;border:1px solid var(--qts-ui-primary,#ffd700)";
+    chip.style.cssText = "display:inline-flex;align-items:center;gap:6px;padding:5px 6px 5px 10px;border-radius:6px;background:#0a1428;color:#fff;border:1px solid var(--qts-ui-primary,#4c9be8)";
     chip.append(key === "forceHttp" && rule ? `${rule.status} armado${rule.filter ? ` (${rule.filter})` : ""}` : label);
     const off = document.createElement("button");
     off.type = "button";
@@ -11597,6 +11902,8 @@ async function boot() {
   const authorizedAtBoot = await refreshAuthorization(true);
 
   onStorageChanged(async (changes) => {
+    // "Avançado" open/closed is remembered across tabs, not only on the next page load.
+    if (changes[TOOLS_MENU_ADVANCED_KEY]) setToolsAdvancedOpen(changes[TOOLS_MENU_ADVANCED_KEY].newValue === true);
     if (!changes[STORAGE_KEYS.workspace] && !changes[STORAGE_KEYS.siteScope]) return;
     if (changes[STORAGE_KEYS.workspace]) state.workspace = await getWorkspace();
     if (changes[STORAGE_KEYS.siteScope]) state.siteScope = await getSiteScope();

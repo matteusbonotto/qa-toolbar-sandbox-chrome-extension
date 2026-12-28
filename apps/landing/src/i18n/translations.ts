@@ -23,6 +23,10 @@ export interface Dictionary {
     languageOption: (language: string) => string;
     openMenu: string;
     closeMenu: string;
+    skipToContent: string;
+    onThisPage: string;
+    themeNames: Record<"system" | "light" | "dark", string>;
+    themeToggle: (current: string, next: string) => string;
   };
   nav: {
     home: string;
@@ -37,13 +41,18 @@ export interface Dictionary {
     navSignOut: string;
   };
   hero: {
-    eyebrow: string;
-    titleLine1: string;
-    titleGradient: string;
+    title: string;
     lead: string;
     ctaPricing: string;
     ctaPermissions: string;
   };
+  how: {
+    title: string;
+    lead: string;
+    steps: { title: string; body: string }[];
+    mock: { url: string; heading: string; name: string; email: string; zip: string; pay: string; tools: string; reportTitle: string; passItem: string; failItem: string; shotName: string; videoName: string; ready: string };
+  };
+  marquee: string[];
   simulator: {
     hint: string;
     illustrationBadge: string;
@@ -100,35 +109,41 @@ export interface Dictionary {
     breakpointViewer: string;
   };
   about: {
-    eyebrow: string;
     title: string;
     lead: string;
-    mission: { title: string; body: string };
-    vision: { title: string; body: string };
-    values: { title: string; body: string };
+    beforeLabel: string;
+    afterLabel: string;
+    before: string[];
+    after: string[];
   };
   semiauto: {
-    eyebrow: string;
-    titleLine1: string;
-    titleGradient: string;
+    title: string;
     body: string;
-    gifAlt: string;
+    wordmark: string;
   };
   features: {
-    eyebrow: string;
-    title: string;
+    title: (count: number) => string;
     lead: string;
+    roleLabel: string;
+    roles: Record<"all" | "qa" | "dev" | "automation" | "demo", string>;
+    searchLabel: string;
+    searchPlaceholder: string;
+    results: (count: number) => string;
+    empty: (query: string) => string;
+    clearFilters: string;
+    showAll: (count: number) => string;
+    showLess: string;
     groups: Record<string, { title: string; description: string }>;
     items: Record<string, { title: string; short: string; details: string }>;
   };
   tutorials: {
-    eyebrow: string;
     title: string;
     lead: string;
-    watchLabel: string;
+    chaptersLabel: string;
+    mediaNote: string;
+    durationLabel: (time: string) => string;
   };
   pricing: {
-    eyebrow: string;
     title: string;
     lead: string;
     voucherPlaceholder: string;
@@ -258,14 +273,12 @@ export interface Dictionary {
     plans: Record<"smoke-test" | "regression-runner" | "root-cause-analyst" | "release-manager", PlanTranslation>;
   };
   support: {
-    eyebrow1: string;
-    title1: string;
-    body1: string;
-    cta1: string;
-    eyebrow2: string;
-    title2: string;
-    body2: string;
-    cta2: string;
+    title: string;
+    body: string;
+    cta: string;
+    customTitle: string;
+    customBody: string;
+    customCta: string;
   };
   footer: {
     colProduct: string;
@@ -279,6 +292,13 @@ export interface Dictionary {
     navTrust: string;
     allRightsReserved: string;
     creditPrefix: string;
+    hq: string;
+    supportLabel: string;
+    contactLabel: string;
+    tagline: string;
+    ctaTitle: string;
+    ctaBody: string;
+    colContact: string;
   };
   legal: {
     eyebrow: string;
@@ -339,11 +359,10 @@ export interface Dictionary {
   };
   trust: {
     back: string;
-    eyebrow: string;
     title: string;
     lead: string;
-    badgesTitle: string;
-    badges: { title: string; body: string }[];
+    factsTitle: string;
+    facts: { title: string; body: string }[];
     architectureEyebrow: string;
     architectureTitle: string;
     architectureLead: string;
@@ -351,6 +370,7 @@ export interface Dictionary {
     permissionsAnchorTitle: string;
     simpleExplanationBody: string;
     securityAnchorTitle: string;
+    securityPoints: string[];
     fullPolicyLinkLabel: string;
   };
   resetPassword: {
@@ -378,13 +398,17 @@ export interface Dictionary {
 
 const pt: Dictionary = {
   meta: {
-    title: "QA Toolbar Sandbox - Testes manuais com sabor automático",
-    description: "Teste manual sem se perder entre ambientes e projetos. Uma barra de QA que roda direto na página que você já está testando.",
+    title: "QA Toolbar Sandbox | Testes manuais com sabor automático",
+    description: "Extensão do Chrome para testar sites: marque o que funcionou e o que quebrou, tire print, grave a tela e gere um relatório sem sair da página.",
     pageNavigation: "Navegação da página",
     languageSelector: "Idioma",
     openMenu: "Abrir menu",
     closeMenu: "Fechar menu",
     languageOption: (language) => `Alterar idioma para ${language}`,
+    skipToContent: "Pular para o conteúdo",
+    onThisPage: "Nesta página",
+    themeNames: { system: "tema do sistema", light: "tema claro", dark: "tema escuro" },
+    themeToggle: (current, next) => `Tema atual: ${current}. Mudar para ${next}`,
   },
   nav: {
     home: "Início",
@@ -399,13 +423,23 @@ const pt: Dictionary = {
     navSignOut: "Sair",
   },
   hero: {
-    eyebrow: "De QA para QA, ou melhor: para qualquer um",
-    titleLine1: "Teste manual de verdade,",
-    titleGradient: "sem se perder entre ambientes e projetos",
-    lead: "O QA Toolbar Sandbox roda direto na página que você já está testando: mostra sempre onde você está, registra evidências num clique e cuida do trabalho repetitivo, pra sua atenção sobrar pro que só um humano faz bem, que é pensar como testador.",
+    title: "Teste qualquer site e mostre o que quebrou",
+    lead: "Uma extensão do Chrome que põe uma barra sobre o site que você está testando. Marque o que funcionou e o que deu errado, tire print, grave a tela e mande ao time um relatório pronto.",
     ctaPricing: "Ver planos",
-    ctaPermissions: "Entender permissões",
+    ctaPermissions: "O que a extensão acessa",
   },
+  how: {
+    title: "Como funciona",
+    lead: "Você usa o site como sempre. A extensão anota o que você viu e transforma isso num relatório.",
+    steps: [
+      { title: "Instale e abra o site", body: "Depois de instalar a extensão, abra o site que você quer testar. A barra azul aparece no topo da página." },
+      { title: "Marque o que funciona e o que quebra", body: "Clique no visto da barra e depois no campo que funcionou: aparece um marcador verde. Clique no X e depois no botão com problema: o marcador fica vermelho." },
+      { title: "Guarde a prova", body: "Tire um print da página com os marcadores ou grave a tela. O tempo da gravação aparece na própria barra." },
+      { title: "Gere o relatório", body: "A extensão junta os resultados e as provas num relatório pronto para mandar a quem vai corrigir." },
+    ],
+    mock: { url: "loja-exemplo.com/checkout", heading: "Finalizar compra", name: "Nome", email: "E-mail", zip: "CEP", pay: "Pagar", tools: "Tools", reportTitle: "Relatório do teste", passItem: "Campo Nome aceita o texto", failItem: "Botão Pagar não responde", shotName: "evidencia_pagina.png", videoName: "Vídeo 00:12", ready: "Pronto para enviar" },
+  },
+  marquee: ["pass", "fail", "blocked", "print", "vídeo", "relatório"],
   simulator: {
     hint: "Simule a troca de contexto e use as ferramentas de teste: tudo funciona de verdade aqui dentro.",
     illustrationBadge: "Ilustração interativa: não é a extensão real instalada",
@@ -462,33 +496,40 @@ const pt: Dictionary = {
     breakpointViewer: "Breakpoint Viewer em tela cheia: disponível na extensão completa.",
   },
   about: {
-    eyebrow: "O que é",
-    title: "Uma barra de QA que mora dentro da sua página",
-    lead: "O QA Toolbar Sandbox é uma extensão de navegador que injeta uma barra de contexto e um kit de ferramentas de teste em qualquer site: marque o cliente, projeto, produto e ambiente que você está testando, registre evidências (screenshots, gravações, marcadores visuais), inspecione requisições de rede, congele o relógio, force respostas HTTP e emule breakpoints, tudo sem sair da aba.",
-    mission: {
-      title: "Missão",
-      body: "Dar a cada pessoa que testa software uma barra de contexto sempre à mão, sem depender de planilhas, abas extras ou memória para saber onde e o que está sendo validado.",
-    },
-    vision: {
-      title: "Visão",
-      body: "Ser o companheiro padrão de quem faz QA manual: tão natural quanto o próprio navegador, em qualquer time, em qualquer produto.",
-    },
-    values: {
-      title: "Valores",
-      body: "Transparência nas evidências, respeito pelo julgamento humano, e automação que acelera, nunca substitui, o senso crítico de quem testa.",
-    },
+    title: "Antes, o teste morava em seis abas",
+    lead: "A extensão roda na própria página. O contexto do teste fica no topo e a evidência sai pronta para o card.",
+    beforeLabel: "Sem a barra",
+    afterLabel: "Com a barra",
+    before: [
+      "Uma planilha aberta só para lembrar o ambiente",
+      "Print colado e marcado em outro programa",
+      "A aba Network inteira para achar uma resposta",
+      "A senha de teste perdida numa nota compartilhada",
+    ],
+    after: [
+      "Cliente, projeto e ambiente fixos no topo da página",
+      "Screenshot com marcador Pass ou Fail no ponto exato",
+      "Só as requisições que você filtrou para aquele ambiente",
+      "Contas sandbox mascaradas e ligadas ao ambiente ativo",
+    ],
   },
   semiauto: {
-    eyebrow: "Teste Semi-automático",
-    titleLine1: "Testes manuais com",
-    titleGradient: "sabooor automático",
-    body: "A gente não tira o humano da jogada, só acelera ele. O QA Toolbar Sandbox cuida do trabalho repetitivo (contexto, evidências, captura de rede, timers) enquanto você mantém o olhar crítico que nenhuma automação substitui. É teste manual, com sabooor automático.",
-    gifAlt: "Sabor energético, sabooor automático",
+    title: "Testes manuais com sabooor automático",
+    body: "A gente não tira você do teste. Tira o repetitivo: contexto, evidência, captura de rede e relógio. O olhar crítico continua seu.",
+    wordmark: "sabooor",
   },
   features: {
-    eyebrow: "Ferramentas",
-    title: "O que muda no seu dia de testes",
-    lead: "O ganho real não é a quantidade de recursos, é nunca mais se perder entre abas de ambientes e projetos diferentes enquanto testa manualmente. Cada grupo abaixo é o que está de verdade no menu Tools da extensão; clique para abrir e ver como funciona.",
+    title: (count) => `${count} ferramentas no mesmo menu`,
+    lead: "Filtre pelo seu papel no time ou procure pelo nome. Abra uma ferramenta para ver como ela funciona.",
+    roleLabel: "Filtrar por papel",
+    roles: { all: "Todas", qa: "QA manual", dev: "Dev", automation: "Automação", demo: "Demonstração" },
+    searchLabel: "Procurar ferramenta",
+    searchPlaceholder: "Ex.: JSON, senha, celular",
+    results: (count) => (count === 1 ? "1 ferramenta" : `${count} ferramentas`),
+    empty: (query) => `Nenhuma ferramenta encontrada para "${query}".`,
+    clearFilters: "Limpar filtros",
+    showAll: (count) => `Mostrar todas (${count})`,
+    showLess: "Mostrar menos",
     groups: {
       evidence: {
         title: "Evidências e resultado do teste",
@@ -542,7 +583,7 @@ const pt: Dictionary = {
       line: {
         title: "Linha com seta",
         short: "Desenhe uma linha apontando exatamente para o que importa.",
-        details: "Escolha Linha no menu Forma e arraste de um ponto a outro. Depois, redimensione pela extremidade e escolha entre seta, triângulo, bolinha preenchida, vazada ou nenhuma ponta - ideal para relacionar dois elementos na mesma evidência.",
+        details: "Escolha Linha no menu Forma e arraste de um ponto a outro. Depois, redimensione pela extremidade e escolha entre seta, triângulo, bolinha preenchida, vazada ou nenhuma ponta, ideal para relacionar dois elementos na mesma evidência.",
       },
       blurElements: {
         title: "Borrar elementos",
@@ -552,7 +593,7 @@ const pt: Dictionary = {
       holofote: {
         title: "Modo Holofote",
         short: "Escureça a tela ao redor do cursor para guiar a atenção.",
-        details: "Segure a tecla Ctrl por 2 segundos em qualquer momento para acender um holofote que acompanha o mouse, com tamanho, escurecimento e borrão configuráveis - perfeito para apresentações e demonstrações em vídeo.",
+        details: "Segure a tecla Ctrl por 2 segundos em qualquer momento para acender um holofote que acompanha o mouse, com tamanho, escurecimento e borrão configuráveis. Útil em apresentações e vídeos de demonstração.",
       },
       screenshot: {
         title: "Screenshot",
@@ -602,7 +643,7 @@ const pt: Dictionary = {
       pixelPerfect: {
         title: "Régua",
         short: "Linhas guia e uma régua inteligente para conferir alinhamentos pixel a pixel.",
-        details: "Ative para ver linhas guia (cruz, horizontal ou vertical, cor e espessura configuráveis) acompanhando o mouse, e clique em qualquer ponto pra fixar uma régua inteligente que mede a distância exata até o cursor - ajustável com precisão de 1px pelo scroll. Inspirado no Screen Ruler do PowerToys.",
+        details: "Ative para ver linhas guia (cruz, horizontal ou vertical, cor e espessura configuráveis) acompanhando o mouse, e clique em qualquer ponto pra fixar uma régua inteligente que mede a distância exata até o cursor, ajustável com precisão de 1px pelo scroll. Inspirado no Screen Ruler do PowerToys.",
       },
       languageValidator: {
         title: "Validador de textos/i18n",
@@ -632,7 +673,7 @@ const pt: Dictionary = {
       qrCode: {
         title: "QR Code",
         short: "Gera e baixa um QR offline para a URL atual ou uma URL salva.",
-        details: "Gere o QR Code da aba atual ou de uma URL do workspace e baixe o PNG na hora - útil pra abrir rapidamente o mesmo ambiente no celular sem digitar o endereço à mão. Query e hash são removidos por segurança, salvo confirmação explícita.",
+        details: "Gere o QR Code da aba atual ou de uma URL do workspace e baixe o PNG na hora, útil pra abrir rapidamente o mesmo ambiente no celular sem digitar o endereço à mão. Query e hash são removidos por segurança, salvo confirmação explícita.",
       },
       clearSiteData: {
         title: "Limpar cache e cookies do site",
@@ -677,15 +718,15 @@ const pt: Dictionary = {
     },
   },
   tutorials: {
-    eyebrow: "Na prática",
-    title: "As mesmas ferramentas, gravadas em uso real",
-    lead: "Sem mockup, sem slide: cada vídeo abaixo é uma gravação real da extensão fazendo exatamente o que você acabou de ler ali em cima.",
-    watchLabel: "Assistir",
+    title: "Veja funcionando antes de instalar",
+    lead: "Gravações reais da extensão, sem montagem. Escolha uma ferramenta na lista.",
+    chaptersLabel: "Escolha o vídeo",
+    mediaNote: "Gravações sem áudio. O texto abaixo do vídeo descreve o que acontece na tela.",
+    durationLabel: (time) => `duração ${time}`,
   },
   pricing: {
-    eyebrow: "Planos",
-    title: "Comece grátis, cresça no seu ritmo",
-    lead: "Escolha o plano que combina com sua rotina. Você entra ou cria sua conta somente quando decidir continuar.",
+    title: "Comece grátis, assine quando fizer sentido",
+    lead: "Você só cria conta quando decidir continuar. Cancele quando quiser.",
     voucherPlaceholder: "Código do voucher",
     voucherApply: "Aplicar",
     voucherErrorEmpty: "Digite um código de voucher.",
@@ -835,7 +876,7 @@ const pt: Dictionary = {
       },
       "root-cause-analyst": {
         name: "Root Cause Analyst",
-        tagline: "O melhor custo-benefício para times de QA",
+        tagline: "Para times que investigam a causa do bug",
         features: [
           "Tudo do Regression Runner",
           "Breakpoint Viewer em tela cheia",
@@ -860,14 +901,12 @@ const pt: Dictionary = {
     },
   },
   support: {
-    eyebrow1: "Suporte & sugestões",
-    title1: "Achou um bug ou tem uma ideia?",
-    body1: "Toda sugestão vira roadmap. Escreva para suporte@squidev.com.br com o máximo de contexto possível: print, passos, e o que você esperava ver.",
-    cta1: "Enviar mensagem",
-    eyebrow2: "Projeto personalizado",
-    title2: "Precisa de algo sob medida?",
-    body2: "Integrações, workspaces corporativos, SSO, relatórios customizados: conte o que seu time precisa e construímos uma proposta específica.",
-    cta2: "Falar sobre meu projeto",
+    title: "Achou um bug ou tem uma ideia?",
+    body: "Mande print, passos e o que você esperava ver. Toda mensagem é lida e as boas ideias entram no roadmap.",
+    cta: "Enviar mensagem",
+    customTitle: "Precisa de algo sob medida?",
+    customBody: "Integrações, workspaces corporativos, SSO ou relatórios próprios. Conte o que o time precisa e montamos uma proposta.",
+    customCta: "Falar sobre meu projeto",
   },
   footer: {
     colProduct: "Produto",
@@ -880,7 +919,14 @@ const pt: Dictionary = {
     navTerms: "Termos de Uso",
     navTrust: "Permissões e segurança",
     allRightsReserved: "Todos os direitos reservados.",
-    creditPrefix: "desenvolvido por",
+    creditPrefix: "Feito por",
+    hq: "Sede administrativa em Campinas/SP",
+    supportLabel: "Suporte",
+    contactLabel: "Comercial",
+    tagline: "De QA para QA. Ou melhor, para qualquer um.",
+    ctaTitle: "Comece a testar hoje",
+    ctaBody: "Instale, abra qualquer site e mande seu primeiro relatório em poucos minutos.",
+    colContact: "Fale com a gente",
   },
   legal: {
     eyebrow: "Propriedade Intelectual",
@@ -897,11 +943,11 @@ const pt: Dictionary = {
       { name: "React e React DOM", purpose: "Interface da Landing Page e do Admin.", license: "Meta · MIT" },
       { name: "Supabase JS", purpose: "Autenticação e comunicação segura com os dados da conta.", license: "Supabase · MIT" },
       { name: "Stripe", purpose: "Checkout e processamento dos pagamentos.", license: "Serviço externo · termos próprios" },
-      { name: "Bootstrap Icons", purpose: "Biblioteca de ícones da interface.", license: "The Bootstrap Authors · MIT" },
+      { name: "Bootstrap Icons e fontes abertas", purpose: "Ícones da interface e as fontes Bricolage Grotesque, Inter Tight e JetBrains Mono da Landing Page.", license: "MIT · SIL Open Font License 1.1" },
       { name: "Vite e TypeScript", purpose: "Build, tipagem e desenvolvimento do frontend.", license: "Open source · MIT / Apache-2.0" },
       { name: "Vitest, Playwright e Archiver", purpose: "Testes, automação e empacotamento.", license: "Open source · licenças permissivas" },
     ],
-    thirdPartyBody: "A QA Toolbar Sandbox utiliza componentes gratuitos e publicamente disponíveis, principalmente React e React DOM (interface), React Router (navegação), Supabase JS (autenticação e dados), Bootstrap Icons (ícones), além de Vite, TypeScript, Vitest, Playwright e Archiver no desenvolvimento, testes e empacotamento. Esses projetos são open source e distribuídos sob licenças permissivas, principalmente MIT ou Apache-2.0. Gratuito e público não significa domínio público: cada componente, marca e autoria continua pertencendo aos respectivos titulares e sujeito à licença original. A interface usa fontes do próprio sistema operacional, sem incorporar uma fonte comercial externa. Serviços como Google Chrome, Chrome Web Store, GitHub, Supabase e Stripe pertencem aos respectivos titulares e seguem seus próprios termos. A QA Toolbar Sandbox reconhece e agradece publicamente a contribuição dessas comunidades e fornecedores; nenhum crédito implica patrocínio, parceria ou endosso.",
+    thirdPartyBody: "A QA Toolbar Sandbox utiliza componentes gratuitos e publicamente disponíveis, principalmente React e React DOM (interface), React Router (navegação), Supabase JS (autenticação e dados), Bootstrap Icons (ícones), além de Vite, TypeScript, Vitest, Playwright e Archiver no desenvolvimento, testes e empacotamento. Esses projetos são open source e distribuídos sob licenças permissivas, principalmente MIT ou Apache-2.0. Gratuito e público não significa domínio público: cada componente, marca e autoria continua pertencendo aos respectivos titulares e sujeito à licença original. A extensão usa fontes do próprio sistema operacional. A Landing Page usa as fontes abertas Bricolage Grotesque, Inter Tight e JetBrains Mono (SIL Open Font License 1.1), servidas pelo próprio site, sem chamar serviços de fontes externos. Serviços como Google Chrome, Chrome Web Store, GitHub, Supabase e Stripe pertencem aos respectivos titulares e seguem seus próprios termos. A QA Toolbar Sandbox reconhece e agradece publicamente a contribuição dessas comunidades e fornecedores; nenhum crédito implica patrocínio, parceria ou endosso.",
     contactTitle: "Contato jurídico",
     contactBody: "Dúvidas sobre propriedade intelectual, licenciamento ou denúncias de uso não autorizado podem ser enviadas para suporte@squidev.com.br.",
     languageNote: "A versão em português prevalecerá em caso de divergência de interpretação relacionada ao registro brasileiro.",
@@ -966,9 +1012,9 @@ const pt: Dictionary = {
     dataCategoriesTitle: "Categorias de dados tratadas",
     dataCategoriesBody: "Identificação pessoal: e-mail usado para criar e acessar a conta. Autenticação: senha durante o login, token de sessão e credenciais exclusivamente sandbox que o próprio usuário salva no workspace local. Informações financeiras: status da assinatura e meios de pagamento exclusivamente sandbox salvos localmente; os dados reais do cartão são informados diretamente ao Stripe. Histórico e recursos da Web: URL, título, domínio e requisições da página atual quando necessários a uma ferramenta visível. Atividade do usuário: cliques, teclas, mouse e rolagem somente enquanto o usuário ativa gravação, inspeção, Key View ou ferramenta equivalente. Conteúdo do site: textos, elementos HTML, links, imagens, respostas de API e screenshots selecionados pelo usuário para testar ou produzir evidências. Não coletamos dados de saúde, localização precisa nem comunicações pessoais.",
     collectionTitle: "1. Coleta de dados",
-    collectionBody: "Para cumprir seu propósito de ferramenta de QA, a extensão processa - sempre localmente, no seu navegador, e nunca enviado aos nossos servidores - a atividade que você gera nas páginas que está testando (cliques, teclas digitadas, posição do mouse, requisições de rede observadas) e o conteúdo dessas páginas (textos, elementos da estrutura HTML, capturas de tela, respostas de API) exatamente quando você aciona uma ferramenta como Click Spy, Key View, Captura de Elementos, Inspectors ou Screenshot. Esse processamento local é o propósito central do produto: ajudar você a observar e documentar o comportamento de sites que você mesmo está testando. Separadamente, para autenticação e cobrança, coletamos e enviamos aos nossos servidores apenas: e-mail e senha ao criar conta ou entrar (a senha nunca é armazenada em texto puro - é processada com hashing pelo serviço de autenticação do Supabase antes de qualquer armazenamento); dados de pagamento (cartão etc.) inseridos diretamente na página segura do Stripe, que nunca passam pelos nossos servidores nem pela extensão; o código de um voucher, se você aplicar um; e, caso você participe voluntariamente de uma campanha de indicação, o link público e o feedback enviados. O restante do conteúdo do seu workspace - clientes, projetos, produtos, ambientes, contas de teste, macros - também fica só no seu navegador. Exceção, Multi Testador: quando você cria ou entra numa sala, enviamos ao nosso servidor (Supabase Realtime) seu apelido, sua cor, a URL da página, a posição do cursor, os cliques compartilhados, o chat e as ações propostas, que ficam visíveis para os participantes da sala.",
+    collectionBody: "Para cumprir seu propósito de ferramenta de QA, a extensão processa, sempre localmente, no seu navegador, e nunca enviado aos nossos servidores, a atividade que você gera nas páginas que está testando (cliques, teclas digitadas, posição do mouse, requisições de rede observadas) e o conteúdo dessas páginas (textos, elementos da estrutura HTML, capturas de tela, respostas de API) exatamente quando você aciona uma ferramenta como Click Spy, Key View, Captura de Elementos, Inspectors ou Screenshot. Esse processamento local é o propósito central do produto: ajudar você a observar e documentar o comportamento de sites que você mesmo está testando. Separadamente, para autenticação e cobrança, coletamos e enviamos aos nossos servidores apenas: e-mail e senha ao criar conta ou entrar (a senha nunca é armazenada em texto puro, é processada com hashing pelo serviço de autenticação do Supabase antes de qualquer armazenamento); dados de pagamento (cartão etc.) inseridos diretamente na página segura do Stripe, que nunca passam pelos nossos servidores nem pela extensão; o código de um voucher, se você aplicar um; e, caso você participe voluntariamente de uma campanha de indicação, o link público e o feedback enviados. O restante do conteúdo do seu workspace, clientes, projetos, produtos, ambientes, contas de teste, macros, também fica só no seu navegador. Exceção, Multi Testador: quando você cria ou entra numa sala, enviamos ao nosso servidor (Supabase Realtime) seu apelido, sua cor, a URL da página, a posição do cursor, os cliques compartilhados, o chat e as ações propostas, que ficam visíveis para os participantes da sala.",
     processingTitle: "2. Processamento",
-    processingBody: "Seu login é processado pelas funções de autenticação do Supabase, que verificam e-mail/senha e devolvem um token de sessão temporário. A extensão consulta periodicamente (a cada poucos minutos, com cache local) se sua assinatura está ativa, para saber quais ferramentas liberar - essa verificação usa apenas o token de sessão, nunca seu e-mail ou senha novamente. Pagamentos são processados inteiramente pelo Stripe; recebemos de volta somente o status da cobrança (ativo, atrasado, cancelado), nunca o número do cartão. Screenshots e evidências são capturados localmente pelo navegador e baixados direto para o seu computador - não passam por nenhum servidor nosso.",
+    processingBody: "Seu login é processado pelas funções de autenticação do Supabase, que verificam e-mail/senha e devolvem um token de sessão temporário. A extensão consulta periodicamente (a cada poucos minutos, com cache local) se sua assinatura está ativa, para saber quais ferramentas liberar, essa verificação usa apenas o token de sessão, nunca seu e-mail ou senha novamente. Pagamentos são processados inteiramente pelo Stripe; recebemos de volta somente o status da cobrança (ativo, atrasado, cancelado), nunca o número do cartão. Screenshots e evidências são capturados localmente pelo navegador e baixados direto para o seu computador, não passam por nenhum servidor nosso.",
     storageTitle: "3. Armazenamento",
     storageBody: "Workspace, macros, credenciais de contas de teste e meios de pagamento sandbox ficam somente no chrome.storage.local do seu navegador, vinculados ao seu perfil do Chrome. Screenshots e demais evidências são gerados localmente e baixados como arquivos para o destino escolhido pelo navegador; não são guardados pelo nosso servidor. Uma cópia local da sua sessão de login e do status do plano também fica em chrome.storage.local, como cache do que o servidor já devolveu. E-mail, hash da senha, dados de assinatura, vouchers e participações voluntárias em campanhas ficam no Supabase. Dados reais de pagamento ficam exclusivamente no Stripe e nunca tocam nossa infraestrutura.",
     sharingTitle: "4. Compartilhamento com terceiros",
@@ -979,30 +1025,36 @@ const pt: Dictionary = {
     rightsBody: "Você pode acessar, corrigir, exportar ou excluir seus dados a qualquer momento pela seção \"Minha conta\", ou pedir pelo e-mail suporte@squidev.com.br. Bases legais: execução do contrato (conta, assinatura e Multi Testador), cumprimento de obrigação legal (registros fiscais e de acesso) e legítimo interesse (segurança, prevenção de fraude e limites de uso). Você pode reclamar à ANPD (gov.br/anpd) ou, na União Europeia, à autoridade de proteção de dados do seu país.",
     securityTitle: "7. Segurança",
     securityBody: "Toda transmissão entre a extensão, a landing page, o Supabase e o Stripe utiliza HTTPS. Senhas reais não são registradas em logs nem armazenadas em texto puro. Tokens de sessão ficam no armazenamento local da extensão e são enviados somente aos endpoints autenticados do serviço. Campos sensíveis são mascarados na interface, e screenshots, conteúdo de páginas, credenciais sandbox e meios de pagamento sandbox não são enviados aos nossos servidores. Nenhum JavaScript ou WebAssembly remoto é executado pela extensão.",
-    limitedUseTitle: "8. Uso Limitado - Chrome Web Store",
+    limitedUseTitle: "8. Uso Limitado: Chrome Web Store",
     limitedUseBody: "O uso e a transferência de informações recebidas pela QA Toolbar Sandbox obedecem à Política de Dados do Usuário da Chrome Web Store, incluindo os requisitos de Uso Limitado. Usamos os dados somente para fornecer ou melhorar as ferramentas de QA solicitadas pelo usuário, autenticar a conta, verificar o acesso contratado, processar pagamentos e cumprir obrigações legais e de segurança. Não vendemos dados, não os usamos para publicidade personalizada, perfil comercial, avaliação de crédito ou empréstimos e não permitimos leitura humana, salvo com consentimento específico do usuário, por necessidade de segurança ou por obrigação legal.",
     contactTitle: "Contato",
     contactBody: "Controlador: Matheus Bonotto, CNPJ 54.708.257/0001-21. Encarregado e atendimento: suporte@squidev.com.br. Respondemos em até 15 dias (LGPD, art. 19).",
   },
   trust: {
     back: "Voltar",
-    eyebrow: "Central de confiança",
-    title: "Permissões explicadas, dados sob seu controle",
-    lead: "Sem letras miúdas: o que a extensão acessa, por que precisa disso e como você controla cada parte.",
-    badgesTitle: "Por que você pode confiar",
-    badges: [
-      { title: "RLS por padrão no banco", body: "Toda tabela do Postgres nega acesso por padrão; políticas explícitas liberam só o que cada papel (você, o founder, o backend) precisa enxergar." },
-      { title: "Pagamento 100% no Stripe", body: "Número de cartão nunca passa pelos nossos servidores nem pela extensão - o checkout é hospedado pelo Stripe, que cuida da conformidade PCI." },
-      { title: "Extensão local-first", body: "Seu workspace de testes (clientes, projetos, credenciais sandbox) fica no seu navegador. Só falamos com o backend para autenticar você e checar seu plano." },
-      { title: "Exclusão sob seu controle", body: "Excluir a conta cancela a assinatura, apaga seus dados pessoais na hora e anonimiza (nunca apaga) apenas os registros financeiros exigidos por lei." },
+    title: "O que a extensão acessa e o que acontece com seus dados",
+    lead: "Sem letra miúda: cada permissão tem um motivo e uma ferramenta visível por trás.",
+    factsTitle: "Em resumo",
+    facts: [
+      { title: "O que fica no seu navegador", body: "Workspace, contas de teste, macros, screenshots e gravações. Nada disso é enviado para nós." },
+      { title: "O que chega até nós", body: "Seu e-mail, o status do plano e os vouchers. Se você participar, também a campanha de pontos e o que compartilhar numa sala do Multi Testador." },
+      { title: "Quem cuida do pagamento", body: "O Stripe. O número do cartão nunca passa por nós nem pela extensão: recebemos só se a assinatura está ativa." },
+      { title: "Como apagar tudo", body: "Em Minha conta, excluir a conta cancela a assinatura e apaga seus dados pessoais. Ficam só os registros fiscais que a lei obriga a guardar." },
     ],
     architectureEyebrow: "Como os dados circulam",
-    architectureTitle: "Três aplicações, um backend, nenhuma surpresa",
-    architectureLead: "Landing page, painel administrativo e extensão são três apps independentes no mesmo monorepo - nenhum deles fala direto com banco de dados fora do Supabase, e nenhum tem um backend próprio escondido.",
-    architectureFootnote: "Não existe um backend próprio fora das Edge Functions: a extensão e a landing conversam com o Supabase via API pública (PostgREST + RPC + Functions), nunca com um servidor intermediário nosso.",
-    permissionsAnchorTitle: "O que a extensão acessa",
-    simpleExplanationBody: "Alguns recursos precisam interagir com a página aberta para identificar elementos, capturar evidências ou inspecionar requisições. Cada acesso abaixo está associado a uma ferramenta visível e controlável - nada roda escondido. O aviso do Chrome descreve o nível técnico máximo de acesso permitido; a QA Toolbar usa esse acesso somente para as ferramentas que você ativa.",
+    architectureTitle: "Três aplicações, um serviço de conta, nenhuma surpresa",
+    architectureLead: "Landing page, painel administrativo e extensão conversam com o mesmo serviço de conta.",
+    architectureFootnote: "Não existe servidor intermediário escondido.",
+    permissionsAnchorTitle: "Cada permissão e o motivo",
+    simpleExplanationBody: "Algumas ferramentas precisam ler a página aberta para achar elementos, capturar evidência ou ver requisições. O aviso do Chrome mostra o acesso máximo permitido; a extensão só usa esse acesso quando você liga a ferramenta.",
     securityAnchorTitle: "Como protegemos seus dados",
+    securityPoints: [
+      "Toda comunicação entre a extensão, o site e os serviços de conta e pagamento usa HTTPS.",
+      "Senhas não ficam guardadas em texto puro nem aparecem em registros.",
+      "Campos sensíveis aparecem mascarados na barra.",
+      "Screenshots, conteúdo das páginas testadas e dados sandbox não saem do seu navegador.",
+      "A extensão não executa código baixado da internet.",
+    ],
     fullPolicyLinkLabel: "Ver a política de privacidade completa",
   },
   resetPassword: {
@@ -1030,18 +1082,22 @@ const pt: Dictionary = {
 
 const es: Dictionary = {
   meta: {
-    title: "QA Toolbar Sandbox - Pruebas manuales con sabor automático",
-    description: "Pruebas manuales sin perderte entre entornos y proyectos. Una barra de QA que funciona en la página que ya estás probando.",
+    title: "QA Toolbar Sandbox | Pruebas manuales con sabor automático",
+    description: "Extensión de Chrome para probar sitios: marca lo que funcionó y lo que falló, toma capturas, graba la pantalla y genera un informe sin salir de la página.",
     pageNavigation: "Navegación de la página",
     openMenu: "Abrir menú",
     closeMenu: "Cerrar menú",
     languageSelector: "Idioma",
     languageOption: (language) => `Cambiar idioma a ${language}`,
+    skipToContent: "Saltar al contenido",
+    onThisPage: "En esta página",
+    themeNames: { system: "tema del sistema", light: "tema claro", dark: "tema oscuro" },
+    themeToggle: (current, next) => `Tema actual: ${current}. Cambiar a ${next}`,
   },
   nav: {
     home: "Inicio",
     about: "Acerca de",
-    semiauto: "Sabor automático",
+    semiauto: "Semiautomático",
     features: "Herramientas",
     pricing: "Planes",
     support: "Soporte",
@@ -1051,13 +1107,23 @@ const es: Dictionary = {
     navSignOut: "Salir",
   },
   hero: {
-    eyebrow: "De QA para QA, o mejor dicho: para cualquier persona",
-    titleLine1: "Pruebas manuales de verdad,",
-    titleGradient: "sin perderte entre entornos y proyectos",
-    lead: "QA Toolbar Sandbox corre directo en la página que ya estás probando: siempre muestra dónde estás, registra evidencias con un clic y se encarga del trabajo repetitivo, para que tu atención quede libre para lo que solo un humano hace bien: pensar como tester.",
+    title: "Prueba cualquier sitio y muestra qué falló",
+    lead: "Una extensión de Chrome que pone una barra sobre el sitio que estás probando. Marca lo que funcionó y lo que falló, toma capturas, graba la pantalla y envía a tu equipo un informe listo.",
     ctaPricing: "Ver planes",
-    ctaPermissions: "Entender permisos",
+    ctaPermissions: "Qué accede la extensión",
   },
+  how: {
+    title: "Cómo funciona",
+    lead: "Usas el sitio como siempre. La extensión anota lo que viste y lo convierte en un informe.",
+    steps: [
+      { title: "Instala y abre el sitio", body: "Después de instalar la extensión, abre el sitio que quieres probar. La barra azul aparece arriba de la página." },
+      { title: "Marca lo que funciona y lo que falla", body: "Haz clic en el visto de la barra y luego en el campo que funcionó: aparece un marcador verde. Haz clic en la X y luego en el botón con problema: el marcador queda rojo." },
+      { title: "Guarda la prueba", body: "Toma una captura de la página con los marcadores o graba la pantalla. El tiempo de grabación aparece en la propia barra." },
+      { title: "Genera el informe", body: "La extensión junta los resultados y las pruebas en un informe listo para enviar a quien va a corregir." },
+    ],
+    mock: { url: "tienda-ejemplo.com/checkout", heading: "Finalizar compra", name: "Nombre", email: "Correo", zip: "Código postal", pay: "Pagar", tools: "Tools", reportTitle: "Informe de la prueba", passItem: "Campo Nombre acepta el texto", failItem: "Botón Pagar no responde", shotName: "evidencia_pagina.png", videoName: "Video 00:12", ready: "Listo para enviar" },
+  },
+  marquee: ["pass", "fail", "blocked", "captura", "video", "informe"],
   simulator: {
     hint: "Simula el cambio de contexto y usa las herramientas de prueba: todo funciona de verdad aquí dentro.",
     illustrationBadge: "Ilustración interactiva: no es la extensión real instalada",
@@ -1114,33 +1180,40 @@ const es: Dictionary = {
     breakpointViewer: "Breakpoint Viewer a pantalla completa: disponible en la extensión completa.",
   },
   about: {
-    eyebrow: "Qué es",
-    title: "Una barra de QA que vive dentro de tu página",
-    lead: "QA Toolbar Sandbox es una extensión de navegador que inyecta una barra de contexto y un kit de herramientas de prueba en cualquier sitio: marca el cliente, proyecto, producto y entorno que estás probando, registra evidencias (capturas, grabaciones, marcadores visuales), inspecciona solicitudes de red, congela el reloj, fuerza respuestas HTTP y emula breakpoints, todo sin salir de la pestaña.",
-    mission: {
-      title: "Misión",
-      body: "Dar a cada persona que prueba software una barra de contexto siempre a mano, sin depender de hojas de cálculo, pestañas extra o memoria para saber qué se está validando.",
-    },
-    vision: {
-      title: "Visión",
-      body: "Ser el compañero estándar de quien hace QA manual: tan natural como el propio navegador, en cualquier equipo, en cualquier producto.",
-    },
-    values: {
-      title: "Valores",
-      body: "Transparencia en las evidencias, respeto por el juicio humano, y automatización que acelera, nunca sustituye, el sentido crítico de quien prueba.",
-    },
+    title: "Antes, la prueba vivía en seis pestañas",
+    lead: "La extensión funciona en la propia página. El contexto de la prueba queda arriba y la evidencia sale lista para la tarjeta.",
+    beforeLabel: "Sin la barra",
+    afterLabel: "Con la barra",
+    before: [
+      "Una hoja de cálculo abierta solo para recordar el entorno",
+      "Captura pegada y marcada en otro programa",
+      "La pestaña Network entera para encontrar una respuesta",
+      "La contraseña de prueba perdida en una nota compartida",
+    ],
+    after: [
+      "Cliente, proyecto y entorno fijos arriba de la página",
+      "Captura con marcador Pass o Fail en el punto exacto",
+      "Solo las solicitudes que filtraste para ese entorno",
+      "Cuentas sandbox enmascaradas y ligadas al entorno activo",
+    ],
   },
   semiauto: {
-    eyebrow: "Prueba Semi-automática",
-    titleLine1: "Pruebas manuales con",
-    titleGradient: "sabor automático",
-    body: "No sacamos al humano de la jugada, solo lo aceleramos. QA Toolbar Sandbox se encarga del trabajo repetitivo (contexto, evidencias, captura de red, temporizadores) mientras tú mantienes la mirada crítica que ninguna automatización sustituye. Es prueba manual, con sabor automático.",
-    gifAlt: "Sabor energético, sabor automático",
+    title: "Pruebas manuales, rutina automatizada",
+    body: "La barra se encarga de lo repetitivo: contexto, evidencia, captura de red y reloj. Tú conservas el criterio que ninguna automatización reemplaza.",
+    wordmark: "semiauto",
   },
   features: {
-    eyebrow: "Herramientas",
-    title: "Lo que cambia en tu día de pruebas",
-    lead: "La ganancia real no es la cantidad de funciones, es no volver a perderte entre pestañas de distintos entornos y proyectos mientras pruebas manualmente. Cada grupo de abajo es lo que realmente está en el menú Tools de la extensión; haz clic para ver cómo funciona.",
+    title: (count) => `${count} herramientas en el mismo menú`,
+    lead: "Filtra por tu rol en el equipo o busca por nombre. Abre una herramienta para ver cómo funciona.",
+    roleLabel: "Filtrar por rol",
+    roles: { all: "Todas", qa: "QA manual", dev: "Dev", automation: "Automatización", demo: "Demostración" },
+    searchLabel: "Buscar herramienta",
+    searchPlaceholder: "Ej.: JSON, contraseña, móvil",
+    results: (count) => (count === 1 ? "1 herramienta" : `${count} herramientas`),
+    empty: (query) => `No encontramos herramientas para "${query}".`,
+    clearFilters: "Limpiar filtros",
+    showAll: (count) => `Mostrar todas (${count})`,
+    showLess: "Mostrar menos",
     groups: {
       evidence: {
         title: "Evidencias y resultado de la prueba",
@@ -1194,7 +1267,7 @@ const es: Dictionary = {
       line: {
         title: "Línea con flecha",
         short: "Dibuja una línea apuntando exactamente a lo que importa.",
-        details: "Elige Línea en el menú Forma y arrastra de un punto a otro. Después, redimensiona desde el extremo y elige flecha, triángulo, punto relleno, hueco o sin punta - ideal para relacionar dos elementos en una misma evidencia.",
+        details: "Elige Línea en el menú Forma y arrastra de un punto a otro. Después, redimensiona desde el extremo y elige flecha, triángulo, punto relleno, hueco o sin punta, ideal para relacionar dos elementos en una misma evidencia.",
       },
       blurElements: {
         title: "Difuminar elementos",
@@ -1204,7 +1277,7 @@ const es: Dictionary = {
       holofote: {
         title: "Modo Foco",
         short: "Oscurece la pantalla alrededor del cursor para guiar la atención.",
-        details: "Mantén presionada la tecla Ctrl durante 2 segundos en cualquier momento para encender un foco que sigue al mouse, con tamaño, oscurecimiento y desenfoque configurables - perfecto para presentaciones y demostraciones en video.",
+        details: "Mantén presionada la tecla Ctrl durante 2 segundos en cualquier momento para encender un foco que sigue al mouse, con tamaño, oscurecimiento y desenfoque configurables. Útil en presentaciones y videos de demostración.",
       },
       screenshot: {
         title: "Captura de pantalla",
@@ -1254,12 +1327,12 @@ const es: Dictionary = {
       pixelPerfect: {
         title: "Regla",
         short: "Líneas guía y una regla inteligente para verificar alineaciones píxel a píxel.",
-        details: "Actívalo para ver líneas guía (cruz, horizontal o vertical, color y grosor configurables) siguiendo al mouse, y haz clic en cualquier punto para fijar una regla inteligente que mide la distancia exacta hasta el cursor - ajustable con precisión de 1px con el scroll. Inspirado en Screen Ruler de PowerToys.",
+        details: "Actívalo para ver líneas guía (cruz, horizontal o vertical, color y grosor configurables) siguiendo al mouse, y haz clic en cualquier punto para fijar una regla inteligente que mide la distancia exacta hasta el cursor, ajustable con precisión de 1px con el scroll. Inspirado en Screen Ruler de PowerToys.",
       },
       languageValidator: {
         title: "Validador de textos/i18n",
         short: "Compara los textos visibles de la página con un archivo JSON de idioma.",
-        details: "Importa un JSON de idioma y mira lado a lado qué textos de la pantalla son iguales, están ausentes o difieren del archivo oficial. Vuelve a validar después de navegar en una SPA sin reenviar el archivo - útil para detectar texto olvidado en portugués en una pantalla que debería estar en español o inglés.",
+        details: "Importa un JSON de idioma y mira lado a lado qué textos de la pantalla son iguales, están ausentes o difieren del archivo oficial. Vuelve a validar después de navegar en una SPA sin reenviar el archivo, útil para detectar texto olvidado en portugués en una pantalla que debería estar en español o inglés.",
       },
       characterCounter: {
         title: "Contador de caracteres",
@@ -1284,7 +1357,7 @@ const es: Dictionary = {
       qrCode: {
         title: "Código QR",
         short: "Genera y descarga un QR offline para la URL actual o una URL guardada.",
-        details: "Genera el código QR de la pestaña actual o de una URL del workspace y descarga el PNG al instante - útil para abrir rápidamente el mismo entorno en el celular sin escribir la dirección a mano. Query y hash se eliminan por seguridad, salvo confirmación explícita.",
+        details: "Genera el código QR de la pestaña actual o de una URL del workspace y descarga el PNG al instante, útil para abrir rápidamente el mismo entorno en el celular sin escribir la dirección a mano. Query y hash se eliminan por seguridad, salvo confirmación explícita.",
       },
       clearSiteData: {
         title: "Limpiar caché y cookies del sitio",
@@ -1329,15 +1402,15 @@ const es: Dictionary = {
     },
   },
   tutorials: {
-    eyebrow: "En la práctica",
-    title: "Las mismas herramientas, grabadas en uso real",
-    lead: "Sin mockup, sin diapositiva: cada video de abajo es una grabación real de la extensión haciendo exactamente lo que acabas de leer arriba.",
-    watchLabel: "Ver",
+    title: "Mira cómo funciona antes de instalar",
+    lead: "Grabaciones reales de la extensión, sin montaje. Elige una herramienta de la lista.",
+    chaptersLabel: "Elige el video",
+    mediaNote: "Grabaciones sin audio. El texto bajo el video describe lo que ocurre en pantalla.",
+    durationLabel: (time) => `duración ${time}`,
   },
   pricing: {
-    eyebrow: "Planes",
-    title: "Empieza gratis, crece a tu ritmo",
-    lead: "Elige el plan que encaja con tu rutina. Inicia sesión o crea tu cuenta solo cuando decidas continuar.",
+    title: "Empieza gratis, suscríbete cuando tenga sentido",
+    lead: "Solo creas una cuenta cuando decidas continuar. Cancela cuando quieras.",
     voucherPlaceholder: "Código del voucher",
     voucherApply: "Aplicar",
     voucherErrorEmpty: "Escribe un código de voucher.",
@@ -1487,7 +1560,7 @@ const es: Dictionary = {
       },
       "root-cause-analyst": {
         name: "Root Cause Analyst",
-        tagline: "La mejor relación calidad-precio para equipos de QA",
+        tagline: "Para equipos que investigan la causa del bug",
         features: [
           "Todo de Regression Runner",
           "Breakpoint Viewer a pantalla completa",
@@ -1512,14 +1585,12 @@ const es: Dictionary = {
     },
   },
   support: {
-    eyebrow1: "Soporte y sugerencias",
-    title1: "¿Encontraste un error o tienes una idea?",
-    body1: "Toda sugerencia se convierte en roadmap. Escribe a suporte@squidev.com.br con el máximo de contexto posible: captura, pasos, y qué esperabas ver.",
-    cta1: "Enviar mensaje",
-    eyebrow2: "Proyecto personalizado",
-    title2: "¿Necesitas algo a medida?",
-    body2: "Integraciones, workspaces corporativos, SSO, informes personalizados: cuéntanos qué necesita tu equipo y construimos una propuesta específica.",
-    cta2: "Hablar sobre mi proyecto",
+    title: "¿Encontraste un bug o tienes una idea?",
+    body: "Envía captura, pasos y lo que esperabas ver. Leemos cada mensaje y las buenas ideas entran en el roadmap.",
+    cta: "Enviar mensaje",
+    customTitle: "¿Necesitas algo a medida?",
+    customBody: "Integraciones, workspaces corporativos, SSO o informes propios. Cuéntanos qué necesita el equipo y armamos una propuesta.",
+    customCta: "Hablar sobre mi proyecto",
   },
   footer: {
     colProduct: "Producto",
@@ -1532,7 +1603,14 @@ const es: Dictionary = {
     navTerms: "Términos de Uso",
     navTrust: "Permisos y seguridad",
     allRightsReserved: "Todos los derechos reservados.",
-    creditPrefix: "desarrollado por",
+    creditPrefix: "Hecho por",
+    hq: "Sede administrativa en Campinas/SP, Brasil",
+    supportLabel: "Soporte",
+    contactLabel: "Comercial",
+    tagline: "De QA para QA. O mejor dicho, para cualquiera.",
+    ctaTitle: "Empieza a probar hoy",
+    ctaBody: "Instala, abre cualquier sitio y envía tu primer informe en pocos minutos.",
+    colContact: "Habla con nosotros",
   },
   legal: {
     eyebrow: "Propiedad Intelectual",
@@ -1549,11 +1627,11 @@ const es: Dictionary = {
       { name: "React y React DOM", purpose: "Interfaz de la Landing Page y del Admin.", license: "Meta · MIT" },
       { name: "Supabase JS", purpose: "Autenticación y comunicación segura con los datos de la cuenta.", license: "Supabase · MIT" },
       { name: "Stripe", purpose: "Checkout y procesamiento de pagos.", license: "Servicio externo · términos propios" },
-      { name: "Bootstrap Icons", purpose: "Biblioteca de iconos de la interfaz.", license: "The Bootstrap Authors · MIT" },
+      { name: "Bootstrap Icons y fuentes abiertas", purpose: "Iconos de la interfaz y las fuentes Bricolage Grotesque, Inter Tight y JetBrains Mono de la Landing Page.", license: "MIT · SIL Open Font License 1.1" },
       { name: "Vite y TypeScript", purpose: "Build, tipado y desarrollo del frontend.", license: "Open source · MIT / Apache-2.0" },
       { name: "Vitest, Playwright y Archiver", purpose: "Pruebas, automatización y empaquetado.", license: "Open source · licencias permisivas" },
     ],
-    thirdPartyBody: "QA Toolbar Sandbox utiliza componentes gratuitos y disponibles públicamente, principalmente React y React DOM (interfaz), React Router (navegación), Supabase JS (autenticación y datos), Bootstrap Icons (íconos), además de Vite, TypeScript, Vitest, Playwright y Archiver para desarrollo, pruebas y empaquetado. Son proyectos open source con licencias permisivas, principalmente MIT o Apache-2.0. Gratuito y público no significa dominio público: cada componente, marca y autoría pertenece a sus titulares y está sujeto a su licencia original. La interfaz utiliza fuentes del sistema operativo y no incorpora una fuente comercial externa. Google Chrome, Chrome Web Store, GitHub, Supabase y Stripe pertenecen a sus respectivos titulares y se rigen por sus propios términos. QA Toolbar Sandbox reconoce y agradece sus contribuciones; este crédito no implica patrocinio, asociación ni respaldo.",
+    thirdPartyBody: "QA Toolbar Sandbox utiliza componentes gratuitos y disponibles públicamente, principalmente React y React DOM (interfaz), React Router (navegación), Supabase JS (autenticación y datos), Bootstrap Icons (íconos), además de Vite, TypeScript, Vitest, Playwright y Archiver para desarrollo, pruebas y empaquetado. Son proyectos open source con licencias permisivas, principalmente MIT o Apache-2.0. Gratuito y público no significa dominio público: cada componente, marca y autoría pertenece a sus titulares y está sujeto a su licencia original. La extensión utiliza fuentes del sistema operativo. La Landing Page usa las fuentes abiertas Bricolage Grotesque, Inter Tight y JetBrains Mono (SIL Open Font License 1.1), servidas por el propio sitio, sin llamar a servicios de fuentes externos. Google Chrome, Chrome Web Store, GitHub, Supabase y Stripe pertenecen a sus respectivos titulares y se rigen por sus propios términos. QA Toolbar Sandbox reconoce y agradece sus contribuciones; este crédito no implica patrocinio, asociación ni respaldo.",
     contactTitle: "Contacto legal",
     contactBody: "Dudas sobre propiedad intelectual, licenciamiento o denuncias de uso no autorizado pueden enviarse a suporte@squidev.com.br.",
     languageNote: "La versión en portugués prevalecerá en caso de divergencia de interpretación relacionada con el registro brasileño.",
@@ -1618,9 +1696,9 @@ const es: Dictionary = {
     dataCategoriesTitle: "Categorías de datos tratados",
     dataCategoriesBody: "Identificación personal: correo usado para crear y acceder a la cuenta. Autenticación: contraseña durante el inicio de sesión, token de sesión y credenciales exclusivamente sandbox que el usuario guarda en el workspace local. Información financiera: estado de la suscripción y medios de pago exclusivamente sandbox guardados localmente; los datos reales de tarjeta se introducen directamente en Stripe. Historial y recursos web: URL, título, dominio y solicitudes de la página actual cuando una herramienta visible los necesita. Actividad del usuario: clics, teclas, mouse y desplazamiento solo mientras el usuario activa grabación, inspección, Key View o una herramienta equivalente. Contenido del sitio: textos, elementos HTML, enlaces, imágenes, respuestas de API y capturas seleccionados por el usuario para probar o producir evidencias. No recopilamos datos de salud, ubicación precisa ni comunicaciones personales.",
     collectionTitle: "1. Recopilación de datos",
-    collectionBody: "Para cumplir su propósito de herramienta de QA, la extensión procesa -siempre localmente, en tu navegador, y nunca enviado a nuestros servidores- la actividad que generas en las páginas que estás probando (clics, teclas escritas, posición del mouse, solicitudes de red observadas) y el contenido de esas páginas (textos, elementos de la estructura HTML, capturas de pantalla, respuestas de API) justo cuando activas una herramienta como Click Spy, Key View, Captura de Elementos, Inspectors o Captura de pantalla. Ese procesamiento local es el propósito central del producto: ayudarte a observar y documentar el comportamiento de sitios que tú mismo estás probando. Por separado, para autenticación y facturación, recopilamos y enviamos a nuestros servidores solo: correo y contraseña al crear cuenta o iniciar sesión (la contraseña nunca se almacena en texto plano - se procesa con hashing por el servicio de autenticación de Supabase antes de cualquier almacenamiento); datos de pago (tarjeta, etc.) ingresados directamente en la página segura de Stripe, que nunca pasan por nuestros servidores ni por la extensión; el código de un voucher, si aplicas uno; y, si participas voluntariamente en una campaña de referidos, el enlace público y el feedback enviados. El resto del contenido de tu workspace -clientes, proyectos, productos, entornos, cuentas de prueba, macros- también queda solo en tu navegador. Excepción, Multi Tester: cuando creas o entras en una sala, enviamos a nuestro servidor (Supabase Realtime) tu apodo, tu color, la URL de la página, la posición del cursor, los clics compartidos, el chat y las acciones propuestas, que quedan visibles para los participantes de la sala.",
+    collectionBody: "Para cumplir su propósito de herramienta de QA, la extensión procesa, siempre localmente, en tu navegador, y nunca enviado a nuestros servidores- la actividad que generas en las páginas que estás probando (clics, teclas escritas, posición del mouse, solicitudes de red observadas) y el contenido de esas páginas (textos, elementos de la estructura HTML, capturas de pantalla, respuestas de API) justo cuando activas una herramienta como Click Spy, Key View, Captura de Elementos, Inspectors o Captura de pantalla. Ese procesamiento local es el propósito central del producto: ayudarte a observar y documentar el comportamiento de sitios que tú mismo estás probando. Por separado, para autenticación y facturación, recopilamos y enviamos a nuestros servidores solo: correo y contraseña al crear cuenta o iniciar sesión (la contraseña nunca se almacena en texto plano, se procesa con hashing por el servicio de autenticación de Supabase antes de cualquier almacenamiento); datos de pago (tarjeta, etc.) ingresados directamente en la página segura de Stripe, que nunca pasan por nuestros servidores ni por la extensión; el código de un voucher, si aplicas uno; y, si participas voluntariamente en una campaña de referidos, el enlace público y el feedback enviados. El resto del contenido de tu workspace -clientes, proyectos, productos, entornos, cuentas de prueba, macros- también queda solo en tu navegador. Excepción, Multi Tester: cuando creas o entras en una sala, enviamos a nuestro servidor (Supabase Realtime) tu apodo, tu color, la URL de la página, la posición del cursor, los clics compartidos, el chat y las acciones propuestas, que quedan visibles para los participantes de la sala.",
     processingTitle: "2. Procesamiento",
-    processingBody: "Tu inicio de sesión es procesado por las funciones de autenticación de Supabase, que verifican correo/contraseña y devuelven un token de sesión temporal. La extensión consulta periódicamente (cada pocos minutos, con caché local) si tu suscripción está activa, para saber qué herramientas habilitar - esa verificación usa solo el token de sesión, nunca tu correo o contraseña de nuevo. Los pagos son procesados enteramente por Stripe; solo recibimos de vuelta el estado del cobro (activo, atrasado, cancelado), nunca el número de tarjeta. Las capturas de pantalla y evidencias se capturan localmente en el navegador y se descargan directo a tu computadora - no pasan por ningún servidor nuestro.",
+    processingBody: "Tu inicio de sesión es procesado por las funciones de autenticación de Supabase, que verifican correo/contraseña y devuelven un token de sesión temporal. La extensión consulta periódicamente (cada pocos minutos, con caché local) si tu suscripción está activa, para saber qué herramientas habilitar, esa verificación usa solo el token de sesión, nunca tu correo o contraseña de nuevo. Los pagos son procesados enteramente por Stripe; solo recibimos de vuelta el estado del cobro (activo, atrasado, cancelado), nunca el número de tarjeta. Las capturas de pantalla y evidencias se capturan localmente en el navegador y se descargan directo a tu computadora, no pasan por ningún servidor nuestro.",
     storageTitle: "3. Almacenamiento",
     storageBody: "El workspace, las macros, las credenciales de cuentas de prueba y los medios de pago sandbox se guardan solo en chrome.storage.local, vinculados a tu perfil de Chrome. Las capturas y demás evidencias se generan localmente y se descargan en el destino elegido por el navegador; nuestro servidor no las almacena. Una copia local de la sesión y del estado del plan también queda en chrome.storage.local. El correo, el hash de contraseña, los datos de suscripción, vouchers y participaciones voluntarias en campañas quedan en Supabase. Los datos reales de pago permanecen exclusivamente en Stripe.",
     sharingTitle: "4. Compartición con terceros",
@@ -1631,30 +1709,36 @@ const es: Dictionary = {
     rightsBody: "Puedes acceder, corregir, exportar o eliminar tus datos en cualquier momento en \"Mi cuenta\", o pedirlo por correo a suporte@squidev.com.br. Bases legales: ejecución del contrato (cuenta, suscripción y Multi Tester), cumplimiento de obligación legal (registros fiscales y de acceso) e interés legítimo (seguridad, prevención de fraude y límites de uso). Puedes reclamar ante la ANPD de Brasil o, en la Unión Europea, ante la autoridad de protección de datos de tu país.",
     securityTitle: "7. Seguridad",
     securityBody: "Toda transmisión entre la extensión, la landing page, Supabase y Stripe usa HTTPS. Las contraseñas reales no se registran ni se almacenan en texto plano. Los tokens de sesión permanecen en el almacenamiento local de la extensión y solo se envían a endpoints autenticados. Los campos sensibles se muestran enmascarados, y capturas, contenido de páginas, credenciales sandbox y medios de pago sandbox no se envían a nuestros servidores. La extensión no ejecuta JavaScript ni WebAssembly remoto.",
-    limitedUseTitle: "8. Uso Limitado - Chrome Web Store",
+    limitedUseTitle: "8. Uso Limitado: Chrome Web Store",
     limitedUseBody: "El uso y la transferencia de información recibida por QA Toolbar Sandbox cumplen la Política de Datos del Usuario de Chrome Web Store, incluidos los requisitos de Uso Limitado. Usamos los datos solo para ofrecer o mejorar las herramientas de QA solicitadas, autenticar la cuenta, verificar el acceso contratado, procesar pagos y cumplir obligaciones legales y de seguridad. No vendemos datos, no los usamos para publicidad personalizada, perfiles comerciales, evaluación crediticia o préstamos, y no permitimos lectura humana salvo con consentimiento específico, por seguridad o por obligación legal.",
     contactTitle: "Contacto",
     contactBody: "Responsable: Matheus Bonotto, CNPJ 54.708.257/0001-21. Delegado y atención: suporte@squidev.com.br. Respondemos en hasta 15 días.",
   },
   trust: {
     back: "Volver",
-    eyebrow: "Centro de confianza",
-    title: "Permisos explicados, datos bajo tu control",
-    lead: "Sin letra pequeña: qué accede la extensión, por qué lo necesita y cómo controlas cada parte.",
-    badgesTitle: "Por qué puedes confiar",
-    badges: [
-      { title: "RLS por defecto en la base de datos", body: "Toda tabla de Postgres deniega el acceso por defecto; políticas explícitas habilitan solo lo que cada rol (tú, el founder, el backend) necesita ver." },
-      { title: "Pago 100% en Stripe", body: "El número de tarjeta nunca pasa por nuestros servidores ni por la extensión: el checkout está alojado por Stripe, que se encarga del cumplimiento PCI." },
-      { title: "Extensión local-first", body: "Tu workspace de pruebas (clientes, proyectos, credenciales sandbox) queda en tu navegador. Solo hablamos con el backend para autenticarte y comprobar tu plan." },
-      { title: "Eliminación bajo tu control", body: "Eliminar la cuenta cancela la suscripción, borra tus datos personales al instante y anonimiza (nunca borra) solo los registros financieros exigidos por ley." },
+    title: "Qué accede la extensión y qué pasa con tus datos",
+    lead: "Sin letra pequeña: cada permiso tiene un motivo y una herramienta visible detrás.",
+    factsTitle: "En resumen",
+    facts: [
+      { title: "Lo que queda en tu navegador", body: "Workspace, cuentas de prueba, macros, capturas y grabaciones. Nada de eso se nos envía." },
+      { title: "Lo que nos llega", body: "Tu correo, el estado del plan y los vouchers. Si participas, también la campaña de puntos y lo que compartas en una sala del Multi Testador." },
+      { title: "Quién procesa el pago", body: "Stripe. El número de la tarjeta nunca pasa por nosotros ni por la extensión: solo recibimos si la suscripción está activa." },
+      { title: "Cómo borrarlo todo", body: "En Mi cuenta, eliminar la cuenta cancela la suscripción y borra tus datos personales. Solo quedan los registros fiscales que la ley obliga a guardar." },
     ],
     architectureEyebrow: "Cómo circulan los datos",
-    architectureTitle: "Tres aplicaciones, un backend, ninguna sorpresa",
-    architectureLead: "Landing page, panel de administración y extensión son tres apps independientes en el mismo monorepo: ninguna habla directamente con la base de datos fuera de Supabase, y ninguna tiene un backend propio oculto.",
-    architectureFootnote: "No existe un backend propio fuera de las Edge Functions: la extensión y la landing hablan con Supabase vía API pública (PostgREST + RPC + Functions), nunca con un servidor intermediario nuestro.",
-    permissionsAnchorTitle: "Qué accede la extensión",
-    simpleExplanationBody: "Algunas herramientas necesitan interactuar con la página abierta para identificar elementos, capturar evidencias o inspeccionar solicitudes. Cada acceso de abajo está asociado a una herramienta visible y controlable - nada se ejecuta oculto. El aviso de Chrome describe el nivel técnico máximo de acceso permitido; QA Toolbar solo lo usa para las herramientas que activas.",
+    architectureTitle: "Tres aplicaciones, un servicio de cuenta, ninguna sorpresa",
+    architectureLead: "La landing, el panel administrativo y la extensión hablan con el mismo servicio de cuenta.",
+    architectureFootnote: "No existe un servidor intermedio oculto.",
+    permissionsAnchorTitle: "Cada permiso y su motivo",
+    simpleExplanationBody: "Algunas herramientas necesitan leer la página abierta para encontrar elementos, capturar evidencia o ver solicitudes. El aviso de Chrome muestra el acceso máximo permitido; la extensión solo lo usa cuando activas la herramienta.",
     securityAnchorTitle: "Cómo protegemos tus datos",
+    securityPoints: [
+      "Toda comunicación entre la extensión, el sitio y los servicios de cuenta y pago usa HTTPS.",
+      "Las contraseñas no se guardan en texto plano ni aparecen en registros.",
+      "Los campos sensibles aparecen enmascarados en la barra.",
+      "Capturas, contenido de las páginas probadas y datos sandbox no salen de tu navegador.",
+      "La extensión no ejecuta código descargado de internet.",
+    ],
     fullPolicyLinkLabel: "Ver la política de privacidad completa",
   },
   resetPassword: {
@@ -1682,18 +1766,22 @@ const es: Dictionary = {
 
 const en: Dictionary = {
   meta: {
-    title: "QA Toolbar Sandbox - Manual testing with an automated edge",
-    description: "Manual testing without losing track of environments and projects. A QA toolbar that runs directly on the page you are testing.",
+    title: "QA Toolbar Sandbox | Manual testing with an automated edge",
+    description: "Manual testing made simple: a Chrome extension to mark what worked and what broke, take screenshots, record the screen and build a report without leaving the page.",
     pageNavigation: "Page navigation",
     openMenu: "Open menu",
     closeMenu: "Close menu",
     languageSelector: "Language",
     languageOption: (language) => `Switch language to ${language}`,
+    skipToContent: "Skip to content",
+    onThisPage: "On this page",
+    themeNames: { system: "system theme", light: "light theme", dark: "dark theme" },
+    themeToggle: (current, next) => `Current: ${current}. Switch to ${next}`,
   },
   nav: {
     home: "Home",
     about: "About",
-    semiauto: "Auto flavor",
+    semiauto: "Semi-automatic",
     features: "Tools",
     pricing: "Pricing",
     support: "Support",
@@ -1703,13 +1791,23 @@ const en: Dictionary = {
     navSignOut: "Sign out",
   },
   hero: {
-    eyebrow: "By QA, for QA, or rather: for anyone",
-    titleLine1: "Manual testing, done right,",
-    titleGradient: "without losing yourself across environments and projects",
-    lead: "QA Toolbar Sandbox runs right inside the page you're already testing: it always shows where you are, logs evidence in one click, and handles the repetitive grind, so your attention stays free for the one thing only a human does well: thinking like a tester.",
+    title: "Test any website and show what broke",
+    lead: "A Chrome extension that puts a toolbar on top of the site you are testing. Mark what worked and what failed, take screenshots, record the screen and send your team a ready-made report.",
     ctaPricing: "See pricing",
-    ctaPermissions: "Understand permissions",
+    ctaPermissions: "What the extension accesses",
   },
+  how: {
+    title: "How it works",
+    lead: "You use the site as usual. The extension notes what you saw and turns it into a report.",
+    steps: [
+      { title: "Install it and open the site", body: "Once the extension is installed, open the site you want to test. The blue toolbar appears at the top of the page." },
+      { title: "Mark what works and what breaks", body: "Click the check in the toolbar, then the field that worked: a green marker appears. Click the X, then the broken button: the marker turns red." },
+      { title: "Keep the proof", body: "Take a screenshot of the page with its markers, or record the screen. The recording time shows right in the toolbar." },
+      { title: "Generate the report", body: "The extension gathers the results and the proof into a report, ready to send to whoever fixes it." },
+    ],
+    mock: { url: "shop-example.com/checkout", heading: "Checkout", name: "Name", email: "Email", zip: "ZIP code", pay: "Pay", tools: "Tools", reportTitle: "Test report", passItem: "Name field accepts text", failItem: "Pay button does nothing", shotName: "page_evidence.png", videoName: "Video 00:12", ready: "Ready to send" },
+  },
+  marquee: ["pass", "fail", "blocked", "screenshot", "video", "report"],
   simulator: {
     hint: "Switch context and use the testing tools: everything here actually works.",
     illustrationBadge: "Interactive illustration: not the real installed extension",
@@ -1766,33 +1864,40 @@ const en: Dictionary = {
     breakpointViewer: "Full-screen Breakpoint Viewer: available in the full extension.",
   },
   about: {
-    eyebrow: "What it is",
-    title: "A QA bar that lives inside your page",
-    lead: "QA Toolbar Sandbox is a browser extension that injects a context bar and a testing toolkit into any site: tag the client, project, product and environment you're testing, capture evidence (screenshots, recordings, visual markers), inspect network requests, freeze the clock, force HTTP responses and emulate breakpoints, all without leaving the tab.",
-    mission: {
-      title: "Mission",
-      body: "Give everyone who tests software a context bar always at hand, without relying on spreadsheets, extra tabs, or memory to know what's being validated.",
-    },
-    vision: {
-      title: "Vision",
-      body: "Become the standard companion for manual QA: as natural as the browser itself, on any team, in any product.",
-    },
-    values: {
-      title: "Values",
-      body: "Transparency in evidence, respect for human judgment, and automation that accelerates, never replaces, the tester's critical eye.",
-    },
+    title: "Testing used to live in six tabs",
+    lead: "The extension runs on the page itself. Test context stays on top and evidence comes out ready for the ticket.",
+    beforeLabel: "Without the toolbar",
+    afterLabel: "With the toolbar",
+    before: [
+      "A spreadsheet open just to remember the environment",
+      "A screenshot pasted and marked up in another app",
+      "The whole Network tab to find one response",
+      "The test password lost in a shared note",
+    ],
+    after: [
+      "Client, project and environment pinned to the top of the page",
+      "A screenshot with a Pass or Fail marker on the exact spot",
+      "Only the requests you filtered for that environment",
+      "Masked sandbox accounts tied to the active environment",
+    ],
   },
   semiauto: {
-    eyebrow: "Semi-automated Testing",
-    titleLine1: "Manual testing with an",
-    titleGradient: "automated flavor",
-    body: "We don't take the human out of the loop, we just speed them up. QA Toolbar Sandbox handles the repetitive work (context, evidence, network capture, timers) while you keep the critical eye no automation can replace. It's manual testing, with an automated flavor.",
-    gifAlt: "Energetic flavor, automated flavor",
+    title: "Manual testing, automated busywork",
+    body: "The toolbar handles the repetitive part: context, evidence, network capture and the clock. You keep the judgement no automation replaces.",
+    wordmark: "semi-auto",
   },
   features: {
-    eyebrow: "Tools",
-    title: "What actually changes in your testing day",
-    lead: "The real win isn't the number of features, it's never losing yourself across tabs from different environments and projects while testing manually again. Every group below is really in the extension's Tools menu; click to open it and see how it works.",
+    title: (count) => `${count} tools in one menu`,
+    lead: "Filter by your role on the team or search by name. Open a tool to see how it works.",
+    roleLabel: "Filter by role",
+    roles: { all: "All", qa: "Manual QA", dev: "Dev", automation: "Automation", demo: "Demos" },
+    searchLabel: "Search tools",
+    searchPlaceholder: "e.g. JSON, password, mobile",
+    results: (count) => (count === 1 ? "1 tool" : `${count} tools`),
+    empty: (query) => `No tool matches "${query}".`,
+    clearFilters: "Clear filters",
+    showAll: (count) => `Show all (${count})`,
+    showLess: "Show less",
     groups: {
       evidence: {
         title: "Evidence and test result",
@@ -1846,7 +1951,7 @@ const en: Dictionary = {
       line: {
         title: "Line with arrow",
         short: "Draw a line pointing exactly at what matters.",
-        details: "Choose Line from the Shape menu and drag between two points. Then resize it from the endpoint and choose an arrow, triangle, filled dot, hollow dot, or no endpoint - ideal for relating two elements in one piece of evidence.",
+        details: "Choose Line from the Shape menu and drag between two points. Then resize it from the endpoint and choose an arrow, triangle, filled dot, hollow dot, or no endpoint, ideal for relating two elements in one piece of evidence.",
       },
       blurElements: {
         title: "Blur elements",
@@ -1856,7 +1961,7 @@ const en: Dictionary = {
       holofote: {
         title: "Spotlight Mode",
         short: "Dim the screen around the cursor to guide attention.",
-        details: "Hold the Ctrl key for 2 seconds at any moment to light up a spotlight that follows the mouse, with configurable size, dimming, and blur - perfect for presentations and video demos.",
+        details: "Hold the Ctrl key for 2 seconds at any moment to light up a spotlight that follows the mouse, with configurable size, dimming, and blur. Handy for presentations and video demos.",
       },
       screenshot: {
         title: "Screenshot",
@@ -1906,12 +2011,12 @@ const en: Dictionary = {
       pixelPerfect: {
         title: "Ruler",
         short: "Guide lines and a smart ruler for checking pixel-perfect alignment.",
-        details: "Turn it on to see guide lines (cross, horizontal, or vertical, with configurable color and thickness) following the mouse, and click anywhere to anchor a smart ruler that measures the exact distance to the cursor - fine-tunable to 1px with the scroll wheel. Inspired by PowerToys' Screen Ruler.",
+        details: "Turn it on to see guide lines (cross, horizontal, or vertical, with configurable color and thickness) following the mouse, and click anywhere to anchor a smart ruler that measures the exact distance to the cursor, fine-tunable to 1px with the scroll wheel. Inspired by PowerToys' Screen Ruler.",
       },
       languageValidator: {
         title: "Text/i18n Validator",
         short: "Compares the page's visible text against a language JSON file.",
-        details: "Import a language JSON and see side by side which on-screen text matches, is missing, or differs from the official file. Re-validate after navigating an SPA without re-uploading the file - handy for catching leftover Portuguese text on a screen that should be in Spanish or English.",
+        details: "Import a language JSON and see side by side which on-screen text matches, is missing, or differs from the official file. Re-validate after navigating an SPA without re-uploading the file, handy for catching leftover Portuguese text on a screen that should be in Spanish or English.",
       },
       characterCounter: {
         title: "Character counter",
@@ -1936,12 +2041,12 @@ const en: Dictionary = {
       qrCode: {
         title: "QR Code",
         short: "Generates and downloads an offline QR for the current URL or a saved one.",
-        details: "Generate a QR code for the current tab or a workspace URL and download the PNG instantly - handy for quickly opening the same environment on your phone without typing the address by hand. Query string and hash are stripped for safety unless you confirm otherwise.",
+        details: "Generate a QR code for the current tab or a workspace URL and download the PNG instantly, handy for quickly opening the same environment on your phone without typing the address by hand. Query string and hash are stripped for safety unless you confirm otherwise.",
       },
       clearSiteData: {
         title: "Clear site cache and cookies",
         short: "Clears cache, cookies, and storage for the tested site only, without touching the extension.",
-        details: "One click clears cache, cookies, localStorage, and the like for the current tab's origin only and reloads the page - handy for testing first-access flows or session expiration without opening an incognito tab. Your accounts, macros, and settings saved in the extension are never affected.",
+        details: "One click clears cache, cookies, localStorage, and the like for the current tab's origin only and reloads the page, handy for testing first-access flows or session expiration without opening an incognito tab. Your accounts, macros, and settings saved in the extension are never affected.",
       },
       macroStudio: {
         title: "Macros",
@@ -1981,15 +2086,15 @@ const en: Dictionary = {
     },
   },
   tutorials: {
-    eyebrow: "In practice",
-    title: "The same tools, recorded in real use",
-    lead: "No mockup, no slide: every video below is a real recording of the extension doing exactly what you just read about above.",
-    watchLabel: "Watch",
+    title: "See it working before you install",
+    lead: "Real recordings of the extension, no editing. Pick a tool from the list.",
+    chaptersLabel: "Choose a video",
+    mediaNote: "Silent recordings. The text under the video describes what happens on screen.",
+    durationLabel: (time) => `length ${time}`,
   },
   pricing: {
-    eyebrow: "Pricing",
-    title: "Start free, grow at your pace",
-    lead: "Choose the plan that fits your routine. Sign in or create an account only when you decide to continue.",
+    title: "Start free, subscribe when it makes sense",
+    lead: "You only create an account when you decide to continue. Cancel any time.",
     voucherPlaceholder: "Voucher code",
     voucherApply: "Apply",
     voucherErrorEmpty: "Enter a voucher code.",
@@ -2139,7 +2244,7 @@ const en: Dictionary = {
       },
       "root-cause-analyst": {
         name: "Root Cause Analyst",
-        tagline: "The best value for QA teams",
+        tagline: "For teams that dig into the root cause",
         features: [
           "Everything in Regression Runner",
           "Full-screen Breakpoint Viewer",
@@ -2164,14 +2269,12 @@ const en: Dictionary = {
     },
   },
   support: {
-    eyebrow1: "Support & suggestions",
-    title1: "Found a bug or have an idea?",
-    body1: "Every suggestion becomes roadmap. Write to suporte@squidev.com.br with as much context as possible: screenshot, steps, and what you expected to see.",
-    cta1: "Send a message",
-    eyebrow2: "Custom project",
-    title2: "Need something tailor-made?",
-    body2: "Integrations, corporate workspaces, SSO, custom reports: tell us what your team needs and we'll build a specific proposal.",
-    cta2: "Talk about my project",
+    title: "Found a bug or have an idea?",
+    body: "Send a screenshot, the steps and what you expected to see. Every message is read and good ideas go on the roadmap.",
+    cta: "Send a message",
+    customTitle: "Need something custom?",
+    customBody: "Integrations, company workspaces, SSO or your own reports. Tell us what the team needs and we put together a proposal.",
+    customCta: "Talk about my project",
   },
   footer: {
     colProduct: "Product",
@@ -2184,7 +2287,14 @@ const en: Dictionary = {
     navTerms: "Terms of Use",
     navTrust: "Permissions and security",
     allRightsReserved: "All rights reserved.",
-    creditPrefix: "built by",
+    creditPrefix: "Made by",
+    hq: "Head office in Campinas/SP, Brazil",
+    supportLabel: "Support",
+    contactLabel: "Sales",
+    tagline: "By QA, for QA. Or rather, for anyone.",
+    ctaTitle: "Start testing today",
+    ctaBody: "Install it, open any site and send your first report in a few minutes.",
+    colContact: "Talk to us",
   },
   legal: {
     eyebrow: "Intellectual Property",
@@ -2201,11 +2311,11 @@ const en: Dictionary = {
       { name: "React and React DOM", purpose: "Landing Page and Admin user interface.", license: "Meta · MIT" },
       { name: "Supabase JS", purpose: "Authentication and secure account-data communication.", license: "Supabase · MIT" },
       { name: "Stripe", purpose: "Checkout and payment processing.", license: "External service · own terms" },
-      { name: "Bootstrap Icons", purpose: "User-interface icon library.", license: "The Bootstrap Authors · MIT" },
+      { name: "Bootstrap Icons and open fonts", purpose: "Interface icons and the Bricolage Grotesque, Inter Tight and JetBrains Mono fonts on the landing page.", license: "MIT · SIL Open Font License 1.1" },
       { name: "Vite and TypeScript", purpose: "Frontend build, typing, and development.", license: "Open source · MIT / Apache-2.0" },
       { name: "Vitest, Playwright, and Archiver", purpose: "Testing, automation, and packaging.", license: "Open source · permissive licenses" },
     ],
-    thirdPartyBody: "QA Toolbar Sandbox uses free and publicly available components, primarily React and React DOM (UI), React Router (navigation), Supabase JS (authentication and data), Bootstrap Icons (icons), plus Vite, TypeScript, Vitest, Playwright, and Archiver for development, testing, and packaging. These are open-source projects under permissive licenses, mainly MIT or Apache-2.0. Free and public does not mean public domain: each component, trademark, and work remains owned by its respective holder and subject to its original license. The UI uses operating-system fonts and does not bundle an external commercial font. Google Chrome, Chrome Web Store, GitHub, Supabase, and Stripe belong to their respective owners and are governed by their own terms. QA Toolbar Sandbox publicly acknowledges and thanks these communities and providers; this credit does not imply sponsorship, partnership, or endorsement.",
+    thirdPartyBody: "QA Toolbar Sandbox uses free and publicly available components, primarily React and React DOM (UI), React Router (navigation), Supabase JS (authentication and data), Bootstrap Icons (icons), plus Vite, TypeScript, Vitest, Playwright, and Archiver for development, testing, and packaging. These are open-source projects under permissive licenses, mainly MIT or Apache-2.0. Free and public does not mean public domain: each component, trademark, and work remains owned by its respective holder and subject to its original license. The extension uses operating-system fonts. The landing page uses the open fonts Bricolage Grotesque, Inter Tight and JetBrains Mono (SIL Open Font License 1.1), served by the site itself with no call to external font services. Google Chrome, Chrome Web Store, GitHub, Supabase, and Stripe belong to their respective owners and are governed by their own terms. QA Toolbar Sandbox publicly acknowledges and thanks these communities and providers; this credit does not imply sponsorship, partnership, or endorsement.",
     contactTitle: "Legal contact",
     contactBody: "Questions about intellectual property, licensing, or reports of unauthorized use can be sent to suporte@squidev.com.br.",
     languageNote: "The Portuguese version will prevail in case of interpretation divergence related to the Brazilian registration.",
@@ -2270,9 +2380,9 @@ const en: Dictionary = {
     dataCategoriesTitle: "Categories of data handled",
     dataCategoriesBody: "Personal identification: the email used to create and access an account. Authentication: password during sign-in, session token, and sandbox-only credentials the user saves in the local workspace. Financial information: subscription status and sandbox-only payment methods stored locally; real card data is entered directly into Stripe. Web history and resources: the current page URL, title, domain, and requests when required by a visible tool. User activity: clicks, keys, mouse movement, and scrolling only while the user activates recording, inspection, Key View, or an equivalent tool. Website content: text, HTML elements, links, images, API responses, and screenshots selected by the user for testing or evidence. We do not collect health data, precise location, or personal communications.",
     collectionTitle: "1. Data collection",
-    collectionBody: "To fulfill its purpose as a QA tool, the extension processes - always locally, in your browser, and never sent to our servers - the activity you generate on the pages you're testing (clicks, keystrokes, mouse position, observed network requests) and the content of those pages (text, HTML structure elements, screenshots, API responses) exactly when you trigger a tool like Click Spy, Key View, Element Capture, Inspectors, or Screenshot. This local processing is the product's core purpose: helping you observe and document the behavior of sites you're testing yourself. Separately, for authentication and billing, we collect and send to our servers only: email and password when you create an account or sign in (your password is never stored in plain text - it's hashed by Supabase's authentication service before any storage); payment details (card, etc.) entered directly on Stripe's secure page, which never pass through our servers or the extension; a voucher code, if you redeem one; and, if you voluntarily join a referral campaign, the public link and feedback you submit. The rest of your workspace content - clients, projects, products, environments, test accounts, macros - also stays only in your browser. Exception, Multi Tester: when you create or join a room, we send to our server (Supabase Realtime) your nickname, colour, the page URL, cursor position, shared clicks, chat and proposed actions, which are visible to the room participants.",
+    collectionBody: "To fulfill its purpose as a QA tool, the extension processes, always locally, in your browser, and never sent to our servers, the activity you generate on the pages you're testing (clicks, keystrokes, mouse position, observed network requests) and the content of those pages (text, HTML structure elements, screenshots, API responses) exactly when you trigger a tool like Click Spy, Key View, Element Capture, Inspectors, or Screenshot. This local processing is the product's core purpose: helping you observe and document the behavior of sites you're testing yourself. Separately, for authentication and billing, we collect and send to our servers only: email and password when you create an account or sign in (your password is never stored in plain text, it's hashed by Supabase's authentication service before any storage); payment details (card, etc.) entered directly on Stripe's secure page, which never pass through our servers or the extension; a voucher code, if you redeem one; and, if you voluntarily join a referral campaign, the public link and feedback you submit. The rest of your workspace content, clients, projects, products, environments, test accounts, macros, also stays only in your browser. Exception, Multi Tester: when you create or join a room, we send to our server (Supabase Realtime) your nickname, colour, the page URL, cursor position, shared clicks, chat and proposed actions, which are visible to the room participants.",
     processingTitle: "2. Processing",
-    processingBody: "Your sign-in is processed by Supabase's authentication functions, which verify email/password and return a temporary session token. The extension periodically checks (every few minutes, with local caching) whether your subscription is active, to know which tools to unlock - that check only uses the session token, never your email or password again. Payments are processed entirely by Stripe; we only receive the charge status back (active, past due, cancelled), never the card number. Screenshots and evidence are captured locally by the browser and downloaded straight to your computer - they never pass through any server of ours.",
+    processingBody: "Your sign-in is processed by Supabase's authentication functions, which verify email/password and return a temporary session token. The extension periodically checks (every few minutes, with local caching) whether your subscription is active, to know which tools to unlock, that check only uses the session token, never your email or password again. Payments are processed entirely by Stripe; we only receive the charge status back (active, past due, cancelled), never the card number. Screenshots and evidence are captured locally by the browser and downloaded straight to your computer, they never pass through any server of ours.",
     storageTitle: "3. Storage",
     storageBody: "Your workspace, macros, test-account credentials, and sandbox payment methods live only in chrome.storage.local, tied to your Chrome profile. Screenshots and other evidence are generated locally and downloaded to the destination selected by your browser; our server does not store them. A local copy of your session and plan status also remains in chrome.storage.local. Email, password hash, subscription data, vouchers, and voluntary campaign participation live in Supabase. Real payment data lives exclusively in Stripe.",
     sharingTitle: "4. Sharing with third parties",
@@ -2283,31 +2393,37 @@ const en: Dictionary = {
     rightsBody: "You can access, correct, export or delete your data anytime under \"My account\", or ask by e-mail at suporte@squidev.com.br. Legal bases: performance of contract (account, subscription and Multi Tester), legal obligation (tax and access records) and legitimate interest (security, fraud prevention and rate limits). You may complain to Brazil's ANPD or, in the European Union, to your national data protection authority.",
     securityTitle: "7. Security",
     securityBody: "All transmissions between the extension, landing page, Supabase, and Stripe use HTTPS. Real passwords are not logged or stored in plain text. Session tokens remain in the extension's local storage and are sent only to authenticated service endpoints. Sensitive fields are masked in the interface, and screenshots, page content, sandbox credentials, and sandbox payment methods are not sent to our servers. The extension executes no remote JavaScript or WebAssembly.",
-    limitedUseTitle: "8. Limited Use - Chrome Web Store",
+    limitedUseTitle: "8. Limited Use: Chrome Web Store",
     limitedUseBody: "QA Toolbar Sandbox's use and transfer of information complies with the Chrome Web Store User Data Policy, including the Limited Use requirements. We use data only to provide or improve user-requested QA tools, authenticate accounts, verify paid access, process payments, and meet legal or security obligations. We do not sell data or use it for personalized advertising, commercial profiling, credit assessment, or lending, and we do not permit human reading except with specific user consent, for security, or when legally required.",
     contactTitle: "Contact",
     contactBody: "Controller: Matheus Bonotto, CNPJ 54.708.257/0001-21. Data protection contact and support: suporte@squidev.com.br. We reply within 15 days (one month under the GDPR).",
   },
   trust: {
     back: "Back",
-    eyebrow: "Trust center",
-    title: "Permissions explained, data under your control",
-    lead: "No fine print: what the extension accesses, why it needs it, and how you control each part.",
-    badgesTitle: "Why you can trust it",
-    badges: [
-      { title: "Deny-by-default RLS", body: "Every Postgres table denies access by default; explicit policies only unlock what each role (you, the founder, the backend) actually needs to see." },
-      { title: "Payment 100% on Stripe", body: "Your card number never touches our servers or the extension - checkout is hosted by Stripe, which handles PCI compliance." },
-      { title: "Local-first extension", body: "Your testing workspace (clients, projects, sandbox credentials) stays in your browser. We only talk to the backend to authenticate you and check your plan." },
-      { title: "Deletion, on your terms", body: "Deleting your account cancels the subscription, erases your personal data immediately, and only anonymizes (never erases) the financial records the law requires us to keep." },
+    title: "What the extension accesses and what happens to your data",
+    lead: "No fine print: every permission has a reason and a visible tool behind it.",
+    factsTitle: "In short",
+    facts: [
+      { title: "What stays in your browser", body: "Workspace, test accounts, macros, screenshots and recordings. None of it is sent to us." },
+      { title: "What reaches us", body: "Your email, plan status and vouchers. If you take part, also the points campaign and whatever you share in a Multi Tester room." },
+      { title: "Who handles payment", body: "Stripe. Your card number never passes through us or the extension: we only learn whether the subscription is active." },
+      { title: "How to delete everything", body: "In My account, deleting the account cancels the subscription and erases your personal data. Only the tax records the law requires are kept." },
     ],
     architectureEyebrow: "How data flows",
-    architectureTitle: "Three apps, one backend, no surprises",
-    architectureLead: "The landing page, admin panel and extension are three independent apps in the same monorepo - none of them talks to a database outside Supabase, and none has a hidden backend of its own.",
-    architectureFootnote: "There's no backend of our own outside the Edge Functions: the extension and landing page talk to Supabase over its public API (PostgREST + RPC + Functions), never through an intermediary server we run.",
-    permissionsAnchorTitle: "What the extension accesses",
-    simpleExplanationBody: "Some tools need to interact with the open page to identify elements, capture evidence, or inspect requests. Each access below is tied to a visible, controllable tool - nothing runs hidden. Chrome's warning describes the maximum technical access level allowed; QA Toolbar only uses it for the tools you enable.",
+    architectureTitle: "Three apps, one account service, no surprises",
+    architectureLead: "The landing page, admin panel and extension talk to the same account service.",
+    architectureFootnote: "There is no hidden intermediate server.",
+    permissionsAnchorTitle: "Every permission and why",
+    simpleExplanationBody: "Some tools need to read the open page to find elements, capture evidence or see requests. Chrome's warning shows the maximum access allowed; the extension only uses it when you turn the tool on.",
     securityAnchorTitle: "How we protect your data",
-    fullPolicyLinkLabel: "See the full privacy policy",
+    securityPoints: [
+      "All traffic between the extension, the site and the account and payment services uses HTTPS.",
+      "Passwords are never stored in plain text or written to logs.",
+      "Sensitive fields are masked on the toolbar.",
+      "Screenshots, tested page content and sandbox data never leave your browser.",
+      "The extension never runs code downloaded from the internet.",
+    ],
+    fullPolicyLinkLabel: "Read the full privacy policy",
   },
   resetPassword: {
     eyebrow: "QA Toolbar Sandbox",

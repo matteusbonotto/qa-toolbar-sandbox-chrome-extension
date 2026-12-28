@@ -1,23 +1,28 @@
+import type { CSSProperties } from "react";
 import { Reveal } from "../components/Reveal";
 import { useI18n } from "../i18n/I18nProvider";
 
-const GIF_URL = "https://media.tenor.com/PPQdQblwtyAAAAAM/sabor-energ%C3%A9tico-sabor.gif";
-
+// "Sabooor" is a founder decision for PT-BR only; EN/ES carry a plain professional title and a
+// short wordmark instead. The old hotlinked Tenor GIF is gone: the joke is pure type now. Each
+// letter bounces in sequence when the strip scrolls in (decorative, aria-hidden), and the word
+// drifts sideways with scroll (data-parallax).
 export function SemiAutoSection() {
   const { t } = useI18n();
+  const letters = [...t.semiauto.wordmark];
 
   return (
-    <section className="qts-section qts-semiauto" id="semi-automatico">
+    <section className="qts-section qts-semiauto" id="semi-automatico" aria-labelledby="qts-semiauto-title">
       <div className="qts-container qts-semiauto-inner">
         <Reveal className="qts-semiauto-copy">
-          <span className="qts-eyebrow">{t.semiauto.eyebrow}</span>
-          <h2>
-            {t.semiauto.titleLine1} <span className="qts-text-accent">{t.semiauto.titleGradient}</span>
-          </h2>
+          <h2 id="qts-semiauto-title">{t.semiauto.title}</h2>
           <p className="qts-section-lead">{t.semiauto.body}</p>
         </Reveal>
-        <Reveal as="figure" delay={0.1} className="qts-semiauto-gif">
-          <img src={GIF_URL} alt={t.semiauto.gifAlt} loading="lazy" />
+        <Reveal className="qts-sabor" delay={0.1}>
+          <p className="qts-sabor-word" aria-hidden="true" data-parallax="x">
+            {letters.map((letter, index) => (
+              <span key={index} style={{ "--i": index } as CSSProperties}>{letter}</span>
+            ))}
+          </p>
         </Reveal>
       </div>
     </section>

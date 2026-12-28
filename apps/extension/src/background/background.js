@@ -191,6 +191,9 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 // CRUD table, a multi-field form and simulated success/error/network-failure triggers, replacing
 // the earlier dependency on a third-party site (demoqa.com) for onboarding and tutorial captures.
 const TUTORIAL_DEMO_URL = `${DEMO_SITE_URL_PATTERN.replace(/\*$/, "index.html")}?qtsTutorial=1`;
+// First access gets the 4-step quick tour (toolbar.js quickTourSteps); the full tour stays one
+// click away in Settings > Tutorial.
+const QUICK_TOUR_DEMO_URL = `${DEMO_SITE_URL_PATTERN.replace(/\*$/, "index.html")}?qtsTutorial=quick`;
 
 async function ensureDemoWorkspace() {
   const workspace = await getWorkspace();
@@ -227,11 +230,11 @@ async function ensureDemoWorkspace() {
 // actually makes the toolbar mount on the demo site) use fixed ids and
 // preferences.demoWorkspaceSeeded so normalizeWorkspace (storage.js) locks them permanently --
 // see the comment there for why all four have to survive together, not just the first three.
-async function seedDemoWorkspaceAndOpenTour(stepKey, reuseTabId) {
+async function seedDemoWorkspaceAndOpenTour(stepKey, reuseTabId, { quick = false } = {}) {
   await ensureDemoWorkspace();
   // "Tentar" (options.js Tutorial panel / video dialog) passes the specific step so the tour jumps
   // straight there instead of starting from the first one -- toolbar.js reads it back off the URL.
-  const url = stepKey ? `${TUTORIAL_DEMO_URL}&qtsTutorialStep=${encodeURIComponent(stepKey)}` : TUTORIAL_DEMO_URL;
+  const url = quick ? QUICK_TOUR_DEMO_URL : stepKey ? `${TUTORIAL_DEMO_URL}&qtsTutorialStep=${encodeURIComponent(stepKey)}` : TUTORIAL_DEMO_URL;
   if (reuseTabId) {
     try { await chrome.tabs.update(reuseTabId, { url, active: true }); return; } catch {}
   }
@@ -253,7 +256,7 @@ async function startPendingFirstAccessTour() {
       firstAccessTourStartedAt: new Date().toISOString(),
     },
   });
-  await seedDemoWorkspaceAndOpenTour(undefined, reuseTabId);
+  await seedDemoWorkspaceAndOpenTour(undefined, reuseTabId, { quick: true });
   return true;
 }
 
@@ -263,7 +266,7 @@ chrome.runtime.onInstalled.addListener((details) => {
     // Open the public tutorial target immediately, even before authentication. Once a session is
     // handed off by the landing page (or the user signs in through options), the one-shot flag
     // below seeds the demo workspace and opens the authenticated live tour.
-    void ensureDemoWorkspace().then(() => applyContentScriptRegistration({ forceAccess: true })).then(() => chrome.tabs.create({ url: TUTORIAL_DEMO_URL })).then(async (installTab) => {
+    void ensureDemoWorkspace().then(() => applyContentScriptRegistration({ forceAccess: true })).then(() => chrome.tabs.create({ url: QUICK_TOUR_DEMO_URL })).then(async (installTab) => {
       const current = await chrome.storage.local.get(STORAGE_KEYS.uiState);
       const uiState = current[STORAGE_KEYS.uiState] || {};
       await chrome.storage.local.set({

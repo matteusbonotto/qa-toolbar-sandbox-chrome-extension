@@ -9,6 +9,30 @@
 window.QTS_RELEASE_NOTES = (() => {
   const NOTES = Object.freeze([
     {
+      version: "1.4.57",
+      "pt-BR": [
+        "Menu Ferramentas mais simples: as 8 ferramentas do dia a dia ficam em Essenciais e o resto em Avançado, a um clique. Nenhuma ferramenta foi removida e a busca continua achando todas.",
+        "Primeiro acesso em 3 passos: entrar, escolher perfil e onde a barra aparece, e um tour rápido de 4 balões. O tutorial completo continua em Configurações > Tutorial.",
+        "Janela do ícone mais curta: só Produto, Ambientes e Salvar. Regra e exibição ficam em Avançado.",
+        "Acessibilidade: foco visível em toda a barra, Esc fecha menus e janelas, setas navegam no menu Ferramentas e todo botão de ícone tem nome para leitor de tela.",
+        "Visual novo, com as cores da marca (azul e marinho), textos maiores e avisos discretos no canto da tela: cartões curtos que somem sozinhos, sem cobrir a barra nem o conteúdo.",
+      ],
+      en: [
+        "Simpler Tools menu: the 8 everyday tools are under Essentials and everything else under Advanced, one click away. No tool was removed and search still finds all of them.",
+        "First access in 3 steps: sign in, pick a profile and where the bar shows up, and a quick 4-balloon tour. The full tutorial is still in Settings > Tutorial.",
+        "Shorter icon window: only Product, Environments and Save. Rule and display are under Advanced.",
+        "Accessibility: visible focus across the bar, Esc closes menus and windows, arrow keys move through the Tools menu and every icon button has a screen reader name.",
+        "New look in the brand colors (blue and navy), larger text and quiet notices in the corner of the screen: short cards that leave on their own without covering the bar or the content.",
+      ],
+      es: [
+        "Menú Herramientas más simple: las 8 herramientas del día a día están en Esenciales y el resto en Avanzado, a un clic. No se eliminó ninguna herramienta y la búsqueda sigue encontrando todas.",
+        "Primer acceso en 3 pasos: iniciar sesión, elegir perfil y dónde aparece la barra, y un tour rápido de 4 globos. El tutorial completo sigue en Configuración > Tutorial.",
+        "Ventana del icono más corta: solo Producto, Entornos y Guardar. Regla y visualización quedan en Avanzado.",
+        "Accesibilidad: foco visible en toda la barra, Esc cierra menús y ventanas, las flechas recorren el menú Herramientas y todo botón de icono tiene nombre para lector de pantalla.",
+        "Nuevo aspecto con los colores de la marca (azul y marino), textos más grandes y avisos discretos en la esquina de la pantalla: tarjetas cortas que se van solas sin tapar la barra ni el contenido.",
+      ],
+    },
+    {
       version: "1.4.56",
       "pt-BR": ["Novo: perfis de uso. Escolha Automação, Manual, Explorador ou Personalizar e o menu Tools mostra só o que importa, com as ferramentas certas fixas na barra. Dá para mudar depois em Configurações > Ferramentas e atalhos."],
       en: ["New: usage profiles. Pick Automation, Manual, Explorer or Customize and the Tools menu shows only what matters, with the right tools pinned to the bar. You can change it later in Settings > Tools and shortcuts."],

@@ -1,5 +1,6 @@
 import { supabase } from "./supabaseClient";
 import { sha256Hex } from "./hash";
+import { licenseSuffixError } from "./adminForms";
 import type {
   AuditLogEntry,
   DashboardMetrics,
@@ -25,6 +26,15 @@ import type {
 function requireClient() {
   if (!supabase) throw new Error("Supabase não configurado - defina VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY.");
   return supabase;
+}
+
+// PostgREST answers an UPDATE/DELETE that matched zero rows with success, and RLS turns a write by
+// a session whose MFA proof expired into exactly that: zero rows, no error. Without this check the
+// Admin reloaded the list and the button looked like it "did nothing".
+function assertChanged(rows: unknown[] | null) {
+  if (!rows?.length) {
+    throw new Error("Nada foi alterado. A sessão de administrador pode ter expirado ou o registro mudou (ex.: campanha que acabou de receber resgate). Atualize a página ou entre de novo.");
+  }
 }
 
 // ---------- Plans ----------
@@ -117,8 +127,25 @@ function voucherKindFields(input: VoucherInput) {
   };
 }
 
+// vouchers.code_hash and voucher_campaigns.code_hash are unique only within their own table, but
+// redemption looks the hash up in both and the campaign wins, so a voucher sharing a campaign's
+// code (or the reverse) would silently redeem the wrong thing.
+async function assertCodeUnused(codeHash: string) {
+  const client = requireClient();
+  const [vouchers, campaigns] = await Promise.all([
+    client.from("vouchers").select("id").eq("code_hash", codeHash).limit(1),
+    client.from("voucher_campaigns").select("id").eq("code_hash", codeHash).limit(1),
+  ]);
+  if (vouchers.error) throw vouchers.error;
+  if (campaigns.error) throw campaigns.error;
+  if (vouchers.data?.length || campaigns.data?.length) {
+    throw new Error("Esse código já está em uso por outro voucher ou campanha. Gere ou digite outro.");
+  }
+}
+
 export async function createVoucher(input: VoucherInput & { code: string }) {
   const codeHash = await sha256Hex(input.code);
+  await assertCodeUnused(codeHash);
   const { error } = await requireClient().from("vouchers").insert({
     code_hash: codeHash,
     label: input.label,
@@ -130,8 +157,9 @@ export async function createVoucher(input: VoucherInput & { code: string }) {
 }
 
 export async function setVoucherStatus(id: string, status: "available" | "disabled") {
-  const { error } = await requireClient().from("vouchers").update({ status }).eq("id", id);
+  const { data, error } = await requireClient().from("vouchers").update({ status }).eq("id", id).select("id");
   if (error) throw error;
+  assertChanged(data);
 }
 
 // A used single-use voucher can never be redeemed again regardless -- its `status` alone already
@@ -140,15 +168,17 @@ export async function setVoucherStatus(id: string, status: "available" | "disabl
 // which silently no-op'd (Supabase doesn't error on a zero-row update/delete) instead of visibly
 // refusing, so admins saw "Excluir"/"Editar" just do nothing on a used voucher.
 export async function updateVoucher(id: string, input: VoucherInput) {
-  const { error } = await requireClient().from("vouchers")
+  const { data, error } = await requireClient().from("vouchers")
     .update({ label: input.label, ...voucherKindFields(input), expires_at: input.expiresAt })
-    .eq("id", id);
+    .eq("id", id).select("id");
   if (error) throw error;
+  assertChanged(data);
 }
 
 export async function deleteVoucher(id: string) {
-  const { error } = await requireClient().from("vouchers").delete().eq("id", id);
+  const { data, error } = await requireClient().from("vouchers").delete().eq("id", id).select("id");
   if (error) throw error;
+  assertChanged(data);
 }
 
 // ---------- Voucher campaigns (multi-redemption codes: discount / extra days / lifetime) ----------
@@ -185,6 +215,7 @@ function campaignKindFields(input: VoucherCampaignInput) {
 
 export async function createVoucherCampaign(input: VoucherCampaignInput & { code: string }) {
   const codeHash = await sha256Hex(input.code);
+  await assertCodeUnused(codeHash);
   const { error } = await requireClient().from("voucher_campaigns").insert({
     code_hash: codeHash,
     label: input.label,
@@ -197,20 +228,23 @@ export async function createVoucherCampaign(input: VoucherCampaignInput & { code
 }
 
 export async function setVoucherCampaignEnabled(id: string, enabled: boolean) {
-  const { error } = await requireClient().from("voucher_campaigns").update({ enabled }).eq("id", id);
+  const { data, error } = await requireClient().from("voucher_campaigns").update({ enabled }).eq("id", id).select("id");
   if (error) throw error;
+  assertChanged(data);
 }
 
 export async function updateVoucherCampaign(id: string, input: VoucherCampaignInput) {
-  const { error } = await requireClient().from("voucher_campaigns")
+  const { data, error } = await requireClient().from("voucher_campaigns")
     .update({ label: input.label, ...campaignKindFields(input), maximum_redemptions: input.maximumRedemptions, expires_at: input.expiresAt })
-    .eq("id", id);
+    .eq("id", id).select("id");
   if (error) throw error;
+  assertChanged(data);
 }
 
 export async function deleteVoucherCampaign(id: string) {
-  const { error } = await requireClient().from("voucher_campaigns").delete().eq("id", id).eq("redemption_count", 0);
+  const { data, error } = await requireClient().from("voucher_campaigns").delete().eq("id", id).eq("redemption_count", 0).select("id");
   if (error) throw error;
+  assertChanged(data);
 }
 
 // ---------- Entitlement grants (manual access) ----------
@@ -236,7 +270,10 @@ export async function createEntitlementGrant(input: {
   if (planError || !plan) throw new Error("O plano selecionado não está ativo.");
   const { data: activeAdministrativeGrants, error: grantError } = await client.from("entitlement_grants")
     .select("id").eq("user_id", input.userId)
-    .in("source", ["manual", "founder", "trial"]).is("revoked_at", null)
+    // Only grants made on this screen (source_reference null). The automatic free trial
+    // ('initial-free-trial') and referral/campaign/roulette rewards are also manual/trial rows but
+    // carry a source_reference; counting them blocked every courtesy grant to a user in trial.
+    .in("source", ["manual", "founder", "trial"]).is("source_reference", null).is("revoked_at", null)
     .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`).limit(1);
   if (grantError) throw grantError;
   if (activeAdministrativeGrants?.length) {
@@ -252,8 +289,9 @@ export async function createEntitlementGrant(input: {
 }
 
 export async function revokeEntitlementGrant(id: string) {
-  const { error } = await requireClient().from("entitlement_grants").update({ revoked_at: new Date().toISOString() }).eq("id", id);
+  const { data, error } = await requireClient().from("entitlement_grants").update({ revoked_at: new Date().toISOString() }).eq("id", id).select("id");
   if (error) throw error;
+  assertChanged(data);
 }
 
 // ---------- Licenses ----------
@@ -270,6 +308,8 @@ export async function listLicenseActivations(): Promise<LicenseActivation[]> {
 }
 
 export async function createLicenseKey(input: { keySuffix: string; planId: string; maximumActivations: number; expiresAt: string | null; createdBy: string }) {
+  const suffixError = licenseSuffixError(input.keySuffix);
+  if (suffixError) throw new Error(suffixError);
   const prefix = `QTS-${input.keySuffix.trim().toUpperCase()}`;
   const keyHash = await sha256Hex(prefix);
   const { error } = await requireClient().from("license_keys").insert({
@@ -284,21 +324,24 @@ export async function createLicenseKey(input: { keySuffix: string; planId: strin
 }
 
 export async function revokeLicenseKey(id: string) {
-  const { error } = await requireClient().from("license_keys").update({ revoked_at: new Date().toISOString() }).eq("id", id);
+  const { data, error } = await requireClient().from("license_keys").update({ revoked_at: new Date().toISOString() }).eq("id", id).select("id");
   if (error) throw error;
+  assertChanged(data);
 }
 
 export async function unrevokeLicenseKey(id: string) {
-  const { error } = await requireClient().from("license_keys").update({ revoked_at: null }).eq("id", id);
+  const { data, error } = await requireClient().from("license_keys").update({ revoked_at: null }).eq("id", id).select("id");
   if (error) throw error;
+  assertChanged(data);
 }
 
 // license_activations has ON DELETE CASCADE on license_key_id, so deleting a key with activations
 // would silently wipe that install history -- callers must only offer this once the caller has
 // confirmed there are no activations left (mirrors deleteVoucherCampaign's redemption_count guard).
 export async function deleteLicenseKey(id: string) {
-  const { error } = await requireClient().from("license_keys").delete().eq("id", id);
+  const { data, error } = await requireClient().from("license_keys").delete().eq("id", id).select("id");
   if (error) throw error;
+  assertChanged(data);
 }
 
 // ---------- Users / roles ----------
@@ -326,8 +369,9 @@ export async function grantRole(userId: string, roleId: string, grantedBy: strin
 }
 
 export async function revokeRole(userId: string, roleId: string) {
-  const { error } = await requireClient().from("user_roles").delete().eq("user_id", userId).eq("role_id", roleId);
+  const { data, error } = await requireClient().from("user_roles").delete().eq("user_id", userId).eq("role_id", roleId).select("user_id");
   if (error) throw error;
+  assertChanged(data);
 }
 
 // ---------- Read-only context for the dashboard/users screens ----------
@@ -381,8 +425,8 @@ export async function getRewardAdminData(){
   ]); for(const result of [programs,prizes,wallets,entries,spins,benefits])if(result.error)throw result.error;
   return {programs:(programs.data||[]) as RewardProgram[],prizes:(prizes.data||[]) as RewardPrize[],wallets:(wallets.data||[]) as RewardWallet[],entries:(entries.data||[]) as RewardPointEntry[],spins:(spins.data||[]) as RewardSpin[],benefits:(benefits.data||[]) as RewardBenefit[]};
 }
-export async function updateRewardProgram(id:string,input:Partial<Pick<RewardProgram,"enabled"|"points_per_spin"|"max_spins_per_user_per_day"|"starts_at"|"ends_at">>){const {error}=await requireClient().from("reward_programs").update({...input,updated_at:new Date().toISOString()}).eq("id",id);if(error)throw error;}
-export async function updateRewardPrize(id:string,input:Partial<Pick<RewardPrize,"weight"|"minimum_lifetime_points"|"maximum_global_awards"|"enabled">>){const {error}=await requireClient().from("reward_prizes").update({...input,updated_at:new Date().toISOString()}).eq("id",id);if(error)throw error;}
+export async function updateRewardProgram(id:string,input:Partial<Pick<RewardProgram,"enabled"|"points_per_spin"|"max_spins_per_user_per_day"|"starts_at"|"ends_at">>){const {data,error}=await requireClient().from("reward_programs").update({...input,updated_at:new Date().toISOString()}).eq("id",id).select("id");if(error)throw error;assertChanged(data);}
+export async function updateRewardPrize(id:string,input:Partial<Pick<RewardPrize,"weight"|"minimum_lifetime_points"|"maximum_global_awards"|"enabled">>){const {data,error}=await requireClient().from("reward_prizes").update({...input,updated_at:new Date().toISOString()}).eq("id",id).select("id");if(error)throw error;assertChanged(data);}
 export async function adjustRewardPoints(userId:string,points:number,reason:string){const {error}=await requireClient().rpc("credit_reward_points",{target_user_id:userId,event_kind_input:"admin_adjustment",points_input:points,source_type_input:"admin",source_reference_input:crypto.randomUUID(),metadata_input:{reason}});if(error)throw error;}
 
 export async function listAuditLogs(limit = 100): Promise<AuditLogEntry[]> {
@@ -411,7 +455,7 @@ export async function updateLegalRegistration(input: {
 }) {
   const client = requireClient();
   const { data: userData } = await client.auth.getUser();
-  const { error } = await client.from("legal_registration").update({
+  const { data, error } = await client.from("legal_registration").update({
     status: input.status,
     software_name: input.softwareName,
     holder_name: input.holderName,
@@ -423,6 +467,7 @@ export async function updateLegalRegistration(input: {
     public_notice: input.publicNotice,
     updated_at: new Date().toISOString(),
     updated_by: userData.user?.id ?? null,
-  }).eq("id", true);
+  }).eq("id", true).select("id");
   if (error) throw error;
+  assertChanged(data);
 }
